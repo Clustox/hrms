@@ -61,3 +61,13 @@ hrms.patches.v16_0.create_expense_request_workflow #2026-11-04
 hrms.patches.v16_0.clean_no_checkin_wfh_attendance #2026-11-05
 hrms.patches.v16_0.relink_overnight_checkins_november #2026-11-18
 hrms.patches.v16_0.create_job_requisition_approval
+hrms.patches.v16_0.backfill_ats_pipeline #2026-11-10
+hrms.patches.v16_0.upgrade_ats_default_pipeline #2026-11-10
+hrms.patches.v16_0.upgrade_ats_hiring_pipeline_board #2026-11-10
+hrms.patches.v16_0.backfill_ats_job_counters #2026-11-10
+hrms.patches.v16_0.refresh_ats_board_cards #2026-11-10
+hrms.patches.v16_0.fill_ats_card_dates #2026-11-11
+hrms.patches.v16_0.extract_ats_resume_text #2026-11-11
+hrms.patches.v16_0.renormalize_ats_candidate_emails #2026-11-12
+hrms.patches.v16_0.remove_ats_rejected_stages #2026-11-12
+hrms.patches.v16_0.refresh_ats_board_card_fields #2026-11-12
