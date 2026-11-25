@@ -31,7 +31,7 @@ class TestJobCounters(IntegrationTestCase):
 	def test_hired_counts_people_in_the_hired_stage_not_offer_accepted(self):
 		a = new_applicant(self.job, "count.hired@example.com").name
 		b = new_applicant(self.job, "count.offer@example.com").name
-		move_stage(a, "Hired")
+		move_stage(a, "Onboarding")
 		move_stage(b, "Offer Accepted")
 		c = counters(self.job.name)
 		self.assertEqual((c.hired_count, c.in_pipeline_count), (1, 1))
@@ -41,14 +41,14 @@ class TestJobCounters(IntegrationTestCase):
 		flagged = new_applicant(self.job, "count.flagged@example.com").name
 		rejected = new_applicant(self.job, "count.rejected@example.com").name
 		new_applicant(self.job, "count.live@example.com")
-		drop_applicant(flagged, "Candidate withdrew")
-		drop_applicant(rejected, "Rejected by recruiter")
+		drop_applicant(flagged, "Rejected the offer")
+		drop_applicant(rejected, "Not Qualified")
 		c = counters(self.job.name)
 		self.assertEqual((c.dropped_count, c.in_pipeline_count), (2, 1))
 
 	def test_restoring_returns_a_candidate_to_the_pipeline(self):
 		name = new_applicant(self.job, "count.restore@example.com").name
-		drop_applicant(name, "Candidate withdrew")
+		drop_applicant(name, "Rejected the offer")
 		self.assertEqual(counters(self.job.name).dropped_count, 1)
 		restore_applicant(name)
 		c = counters(self.job.name)
@@ -76,7 +76,7 @@ class TestJobCounters(IntegrationTestCase):
 		self.assertEqual(counters(other.name).in_pipeline_count, 1)
 
 	def test_changing_positions_updates_the_headcount(self):
-		move_stage(new_applicant(self.job, "count.positions@example.com").name, "Hired")
+		move_stage(new_applicant(self.job, "count.positions@example.com").name, "Onboarding")
 		self.job.vacancies = 5
 		self.job.save()
 		self.assertEqual(counters(self.job.name).headcount, "5 - 1")

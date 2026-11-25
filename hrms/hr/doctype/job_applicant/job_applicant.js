@@ -165,29 +165,25 @@ frappe.ui.form.on("Job Applicant", {
 			return;
 		}
 
+		if (frm.doc.status === "Hold") {
+			frm.add_custom_button(
+				__("Move Back"),
+				() =>
+					frappe
+						.xcall("hrms.ats.pipeline.move_back_from_hold", { job_applicant: frm.doc.name })
+						.then(() => frm.reload_doc()),
+				__("Pipeline"),
+			);
+		}
+
 		frm.add_custom_button(
-			__("Drop Candidate"),
-			() => {
-				frappe.prompt(
-					{
-						label: __("Reason"),
-						fieldname: "reason",
-						fieldtype: "Link",
-						options: "Drop Reason",
-						reqd: 1,
-					},
-					(values) => {
-						frappe
-							.xcall("hrms.ats.pipeline.drop_applicant", {
-								job_applicant: frm.doc.name,
-								reason: values.reason,
-							})
-							.then(() => frm.reload_doc());
-					},
-					__("Drop Candidate"),
-					__("Drop"),
-				);
-			},
+			__("Drop"),
+			() => hrms.ats.show_drop_dialog(frm.doc.name, () => frm.reload_doc()),
+			__("Pipeline"),
+		);
+		frm.add_custom_button(
+			__("Remove"),
+			() => hrms.ats.confirm_remove(frm.doc.name, () => frappe.set_route("List", "Job Applicant")),
 			__("Pipeline"),
 		);
 	},

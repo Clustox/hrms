@@ -537,14 +537,32 @@ document.addEventListener(
 			if (open_menu) return;
 			const menu = document.createElement("div");
 			menu.className = "ats-card-menu";
-			menu.innerHTML = `<div data-item="open">${__("Open")}</div><div data-item="email">${__("Send Email")}</div>`;
+			menu.innerHTML = `<div data-item="open">${__("Open")}</div><div data-item="email">${__("Send Email")}</div><div data-item="drop">${__("Drop")}</div><div data-item="remove">${__("Remove")}</div>`;
 			button.closest(".ats-card-actions").appendChild(menu);
+			// a candidate on hold can go back to the stage they came from
+			frappe.db.get_value("Job Applicant", name, "status").then((r) => {
+				if (!r.message || r.message.status !== "Hold" || !menu.isConnected) return;
+				const back = document.createElement("div");
+				back.dataset.item = "back";
+				back.textContent = __("Move Back");
+				menu.insertBefore(back, menu.querySelector('[data-item="drop"]'));
+			});
 			menu.addEventListener("click", (ev) => {
 				const item = ev.target.closest("[data-item]");
 				if (!item) return;
 				ev.stopPropagation();
 				menu.remove();
 				if (item.dataset.item === "open") return frappe.set_route("Form", "Job Applicant", name);
+				const refresh_board = () => {
+					dropped.at = 0;  // the stage's dropped number is read again
+					if (window.cur_list) cur_list.refresh();
+				};
+				if (item.dataset.item === "back")
+					return frappe
+						.xcall("hrms.ats.pipeline.move_back_from_hold", { job_applicant: name })
+						.then(() => refresh_board());
+				if (item.dataset.item === "drop") return hrms.ats.show_drop_dialog(name, refresh_board);
+				if (item.dataset.item === "remove") return hrms.ats.confirm_remove(name, refresh_board);
 				frappe.prompt(
 					{ label: __("Template"), fieldname: "template", fieldtype: "Link", options: "Email Template", reqd: 1 },
 					(values) =>

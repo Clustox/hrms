@@ -58,7 +58,7 @@ class TestHiringPipelineBoard(IntegrationTestCase):
 		keep = new_applicant(job, "board.keep@example.com").name
 		gone = new_applicant(job, "board.gone@example.com").name
 		self.assertEqual(sum(board_counts("_Test Hiring Board 4", job.name).values()), 2)
-		drop_applicant(gone, "Candidate withdrew")
+		drop_applicant(gone, "Rejected the offer")
 		counts = board_counts("_Test Hiring Board 4", job.name)
 		self.assertEqual(sum(counts.values()), 1)
 		self.assertEqual(frappe.db.get_value("Job Applicant", keep, "is_dropped"), 0)

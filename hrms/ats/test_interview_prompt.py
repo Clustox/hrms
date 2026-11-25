@@ -35,15 +35,15 @@ class TestAdvanceApplicant(IntegrationTestCase):
 	def test_offer_placed_advances_to_offer_accepted_then_hired(self):
 		move_stage(self.name, "Offer Placed")
 		self.assertEqual(advance_applicant(self.name), "Offer Accepted")
-		self.assertEqual(advance_applicant(self.name), "Hired")
+		self.assertEqual(advance_applicant(self.name), "Onboarding")
 
 	def test_never_advances_into_on_hold_or_out_of_hired(self):
-		move_stage(self.name, "Hired")
+		move_stage(self.name, "Onboarding")
 		with self.assertRaises(frappe.ValidationError):
 			advance_applicant(self.name)  # On Hold is not a forward stage
 
 	def test_dropped_candidate_cannot_advance(self):
-		frappe.db.set_value("Job Applicant", self.name, {"is_dropped": 1, "drop_reason": "Position filled"})
+		frappe.db.set_value("Job Applicant", self.name, {"is_dropped": 1, "drop_reason": "Other"})
 		with self.assertRaises(frappe.ValidationError):
 			advance_applicant(self.name)
 
@@ -75,14 +75,14 @@ class TestInterviewPrompt(IntegrationTestCase):
 		update_job_applicant_status("Rejected", self.name)
 		doc = frappe.get_doc("Job Applicant", self.name)
 		self.assertEqual((doc.is_dropped, doc.pipeline_stage), (1, "Technical Assessment"))
-		self.assertEqual(doc.drop_reason, "Rejected by recruiter")
+		self.assertEqual(doc.drop_reason, "Not Qualified")
 
 	def test_cleared_never_offers_to_mark_a_pipeline_applicant_accepted(self):
 		action = self.prompt("Cleared").call_args.kwargs["primary_action"]
 		self.assertNotIn("update_job_applicant_status", action["server_action"])
 
 	def test_dropped_applicant_gets_no_prompt(self):
-		frappe.db.set_value("Job Applicant", self.name, {"is_dropped": 1, "drop_reason": "Position filled"})
+		frappe.db.set_value("Job Applicant", self.name, {"is_dropped": 1, "drop_reason": "Other"})
 		self.prompt("Cleared").assert_not_called()
 
 	def test_applicant_outside_a_pipeline_keeps_the_original_prompt(self):
