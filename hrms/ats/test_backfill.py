@@ -36,7 +36,7 @@ class TestBackfill(IntegrationTestCase):
 		self.assertEqual(get("Replied", "pipeline_stage"), "New Candidates")
 		self.assertEqual(get("Hold", "pipeline_stage"), "New Candidates")
 		self.assertEqual(get("Shortlisted", "pipeline_stage"), "Shortlisted (Phone Screening)")
-		self.assertEqual(get("Accepted", "pipeline_stage"), "Hired")
+		self.assertEqual(get("Accepted", "pipeline_stage"), "Onboarding")
 
 		self.assertEqual(get("Rejected", "is_dropped"), 1)
 		self.assertEqual(get("Rejected", "drop_reason"), LEGACY_REJECTED_REASON)

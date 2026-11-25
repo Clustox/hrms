@@ -105,7 +105,7 @@ class TestLegacyStatusWrites(IntegrationTestCase):
 		name = new_applicant(self.job, "legacy.hired@example.com").name
 		move_stage(name, "Final Interview")
 		doc = self.set_status(name, "Accepted")
-		self.assertEqual(doc.pipeline_stage, "Hired")
+		self.assertEqual(doc.pipeline_stage, "Onboarding")
 
 	def test_accepted_while_in_an_offer_stage_does_not_move(self):
 		name = new_applicant(self.job, "legacy.offer@example.com").name
@@ -122,12 +122,12 @@ class TestLegacyStatusWrites(IntegrationTestCase):
 		self.assertEqual(doc.drop_reason, DEFAULT_REJECT_REASON)
 		self.assertEqual(doc.dropped_at_stage, "Technical Assessment")
 
-	def test_declined_offer_drops_the_candidate_in_place_with_a_reason(self):
+	def test_declined_offer_moves_the_candidate_to_offer_rejected(self):
 		name = new_applicant(self.job, "legacy.declined@example.com").name
 		move_stage(name, "Offer Placed")
 		doc = self.set_status(name, "Rejected", source="Offer")
-		self.assertEqual((doc.pipeline_stage, doc.is_dropped, doc.drop_reason), ("Offer Placed", 1, "Candidate withdrew"))
-		self.assertEqual(history(name)[-1], ("New Candidates", "Offer Placed"))  # no stage move was made
+		self.assertEqual((doc.pipeline_stage, doc.is_dropped, doc.status), ("Offer Rejected", 0, "Rejected"))
+		self.assertEqual(history(name)[-1], ("Offer Placed", "Offer Rejected"))
 
 	def test_hold_and_replied_never_move_the_candidate(self):
 		name = new_applicant(self.job, "legacy.hold@example.com").name

@@ -192,9 +192,9 @@ def upgrade_default_pipeline() -> int:
 # the rejected stages the default pipeline used to have: the reason their candidates are dropped with,
 # and the stage they are dropped at (when the job has it; else the nearest ordinary stage before)
 REMOVED_REJECTED_STAGES = {
-	"Rejected after Technical Interview": ("Rejected by recruiter", "2nd Technical Interview"),
-	"Rejected after Final Interview": ("Rejected by recruiter", "Final Interview"),
-	"Offer Rejected": ("Candidate withdrew", "Offer Placed"),
+	"Rejected after Technical Interview": ("Not Qualified", "2nd Technical Interview"),
+	"Rejected after Final Interview": ("Not Qualified", "Final Interview"),
+	"Offer Rejected": ("Rejected the offer", "Offer Placed"),
 }
 
 
@@ -279,3 +279,86 @@ def fill_card_dates() -> int:
 		where stage_entered_date is null and stage_entered_on is not null"""
 	)
 	return before
+
+
+# the default pipeline of the last release (before the stages of the requirements document)
+PREVIOUS_DEFAULT_STAGE_NAMES = [
+	"New Candidates",
+	"Technical Profile Review",
+	"Shortlisted (Phone Screening)",
+	"Technical Assessment",
+	"1st Technical Interview",
+	"2nd Technical Interview",
+	"Final Interview",
+	"Ready to Offer",
+	"Offer Placed",
+	"Offer Accepted",
+	"Hired",
+	"On Hold",
+]
+
+
+def upgrade_to_document_pipeline() -> int:
+	"""Give pipelines that still match the previous default the stages of the requirements document:
+	the two "Rejected after ..." stages and Offer Rejected come back, and Hired becomes Onboarding,
+	the last stage (its candidates follow). Pipelines that were edited are left alone. Safe to run again."""
+	from hrms.ats.pipeline import DEFAULT_STAGES
+
+	order = [name for name, *_rest in DEFAULT_STAGES]
+	count = 0
+	touched_jobs = set()
+	for parent_doctype, child_doctype, fieldname in STAGE_TABLES:
+		parents = frappe.get_all(child_doctype, filters={"parenttype": parent_doctype}, pluck="parent", distinct=True)
+		for parent in parents:
+			rows = frappe.get_all(
+				child_doctype,
+				filters={"parent": parent, "parenttype": parent_doctype},
+				fields=["name", "stage_name"],
+				order_by="idx asc",
+			)
+			if [r.stage_name for r in rows] != PREVIOUS_DEFAULT_STAGE_NAMES:
+				continue
+
+			by_name = {r.stage_name: r.name for r in rows}
+			frappe.db.set_value(child_doctype, by_name["Hired"], "stage_name", "Onboarding", update_modified=False)
+			by_name["Onboarding"] = by_name.pop("Hired")
+			for name, stage_type, status, visible in DEFAULT_STAGES:
+				if name in by_name:
+					continue
+				doc = frappe.get_doc(
+					{
+						"doctype": child_doctype,
+						"parent": parent,
+						"parenttype": parent_doctype,
+						"parentfield": fieldname,
+						"idx": 99,
+						"stage_name": name,
+						"stage_type": stage_type,
+						"maps_to_status": status,
+						"visible_to_guests": visible,
+					}
+				).insert(ignore_permissions=True)
+				by_name[name] = doc.name
+			for position, name in enumerate(order, start=1):
+				frappe.db.set_value(child_doctype, by_name[name], "idx", position, update_modified=False)
+
+			if parent_doctype == "Job Opening":
+				frappe.db.set_value(
+					"Job Applicant", {"job_title": parent, "pipeline_stage": "Hired"}, "pipeline_stage", "Onboarding", update_modified=False
+				)
+				frappe.db.sql(
+					"update `tabJob Applicant` set dropped_at_stage='Onboarding' where job_title=%s and dropped_at_stage='Hired'",
+					parent,
+				)
+				touched_jobs.add(parent)
+			count += 1
+
+	from hrms.ats.board import job_board_name, sync_hiring_pipeline_columns, sync_job_board
+	from hrms.ats.counters import refresh_counters
+
+	for job in touched_jobs:
+		refresh_counters(job)
+		if frappe.db.exists("Kanban Board", job_board_name(job)):
+			sync_job_board(job)
+	sync_hiring_pipeline_columns()
+	return count

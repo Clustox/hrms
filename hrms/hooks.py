@@ -144,6 +144,8 @@ after_migrate = [
 	"hrms.ats.setup.seed_drop_reasons",
 	"hrms.ats.setup.enable_change_history",
 	"hrms.ats.setup.set_list_columns",
+	"hrms.ats.job_list.backfill_salary_display",
+	"hrms.ats.job_list.ensure_jobs_board",
 	"hrms.ats.setup.set_default_views",
 	"hrms.ats.roles.apply_roles_and_permissions",
 	"hrms.ats.mail.seed_email_templates",
@@ -373,6 +375,7 @@ doc_events = {
 		"validate": [
 			"hrms.ats.pipeline.setup_job_pipeline",
 			"hrms.ats.pipeline.guard_stage_changes",
+			"hrms.ats.job_list.set_salary_display",
 		],
 		"onload": "hrms.ats.activity.log_guest_view",
 		"on_update": [

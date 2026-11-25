@@ -32,14 +32,14 @@ class TestJobOfferWriter(IntegrationTestCase):
 		self.assertEqual((doc.pipeline_stage, doc.status), ("Offer Accepted", "Accepted"))
 		self.assertEqual(history(name)[-1], ("Offer Placed", "Offer Accepted"))
 
-	def test_declined_offer_drops_the_candidate_at_the_offer_stage(self):
+	def test_declined_offer_moves_the_candidate_to_offer_rejected(self):
 		job = make_job("_Test Offer Declined").insert()
 		name = new_applicant(job, "offer.decline@example.com").name
 		move_stage(name, "Offer Placed")
 		update_job_applicant("Rejected", name)
 		doc = frappe.get_doc("Job Applicant", name)
-		self.assertEqual((doc.pipeline_stage, doc.status, doc.is_dropped), ("Offer Placed", "Rejected", 1))
-		self.assertEqual((doc.drop_reason, doc.dropped_at_stage), ("Candidate withdrew", "Offer Placed"))
+		self.assertEqual((doc.pipeline_stage, doc.status, doc.is_dropped), ("Offer Rejected", "Rejected", 0))
+		self.assertEqual(history(name)[-1], ("Offer Placed", "Offer Rejected"))
 
 	def test_other_offer_statuses_do_nothing(self):
 		job = make_job("_Test Offer Other").insert()
@@ -72,7 +72,7 @@ class TestEmployeeHookWriter(IntegrationTestCase):
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=name))
 		doc = frappe.get_doc("Job Applicant", name)
 		self.assertEqual((doc.pipeline_stage, doc.status), ("Hired", "Accepted"))
-		self.assertEqual(history(name)[-1], ("Final Interview", "Hired"))
+		self.assertEqual(history(name)[-1], ("Final Interview", "Onboarding"))
 
 	def test_hook_without_an_applicant_does_nothing(self):
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=None))
@@ -82,12 +82,12 @@ class TestEmployeeHookWriter(IntegrationTestCase):
 		name = new_applicant(job, "employee.hook2@example.com").name
 		move_stage(name, "Ready to Offer")  # maps to Accepted already
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=name))
-		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Hired")
+		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Onboarding")
 
 	def test_already_hired_applicant_is_untouched(self):
 		job = make_job("_Test Employee Hook 3").insert()
 		name = new_applicant(job, "employee.hook3@example.com").name
-		move_stage(name, "Hired")
+		move_stage(name, "Onboarding")
 		count = len(history(name))
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=name))
 		self.assertEqual(len(history(name)), count)
@@ -111,14 +111,14 @@ class TestHiredAndOnHoldStages(IntegrationTestCase):
 		update_job_applicant("Accepted", name)
 		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Offer Accepted")
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=name))
-		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Hired")
-		self.assertEqual(history(name)[-1], ("Offer Accepted", "Hired"))
+		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Onboarding")
+		self.assertEqual(history(name)[-1], ("Offer Accepted", "Onboarding"))
 
 	def test_offer_accepted_never_moves_a_hired_candidate_backwards(self):
 		name = new_applicant(self.job, "hired.back@example.com").name
-		move_stage(name, "Hired")
+		move_stage(name, "Onboarding")
 		update_job_applicant("Accepted", name)
-		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Hired")
+		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Onboarding")
 
 	def test_offer_accepted_from_an_early_stage_goes_to_offer_accepted(self):
 		name = new_applicant(self.job, "hired.early@example.com").name
@@ -133,5 +133,43 @@ class TestHiredAndOnHoldStages(IntegrationTestCase):
 
 	def test_hired_stage_counts_as_accepted(self):
 		name = new_applicant(self.job, "hired.status@example.com").name
-		doc = move_stage(name, "Hired")
+		doc = move_stage(name, "Onboarding")
 		self.assertEqual((doc.pipeline_stage, doc.status), ("Hired", "Accepted"))
+
+
+class TestHoldAndDocumentStages(IntegrationTestCase):
+	def setUp(self):
+		self.job = make_job("_Test Hold Back").insert()
+
+	def test_default_stages_follow_the_document(self):
+		names = [s.stage_name for s in self.job.pipeline_stages]
+		self.assertEqual(names[-1], "Onboarding")
+		self.assertEqual(names[-2], "On Hold")
+		for stage in ("Offer Rejected", "Rejected after Technical Interview", "Rejected after Final Interview"):
+			self.assertIn(stage, names)
+		types = {s.stage_name: s.stage_type for s in self.job.pipeline_stages}
+		self.assertEqual((types["Onboarding"], types["Offer Rejected"]), ("Hired", "Rejected"))
+
+	def test_hold_remembers_the_stage_and_moves_back(self):
+		from hrms.ats.pipeline import move_back_from_hold
+
+		name = new_applicant(self.job, "hold.back@example.com").name
+		move_stage(name, "1st Technical Interview")
+		move_stage(name, "On Hold")
+		self.assertEqual(frappe.db.get_value("Job Applicant", name, "held_from_stage"), "1st Technical Interview")
+		self.assertEqual(move_back_from_hold(name), "1st Technical Interview")
+		doc = frappe.get_doc("Job Applicant", name)
+		self.assertEqual((doc.pipeline_stage, doc.status, doc.held_from_stage), ("1st Technical Interview", "Shortlisted", None))
+
+	def test_move_back_needs_a_candidate_on_hold(self):
+		from hrms.ats.pipeline import move_back_from_hold
+
+		name = new_applicant(self.job, "not.held@example.com").name
+		with self.assertRaises(frappe.ValidationError):
+			move_back_from_hold(name)
+
+	def test_declined_offer_goes_to_offer_rejected(self):
+		name = new_applicant(self.job, "offer.declined@example.com").name
+		move_stage(name, "Offer Placed")
+		set_applicant_status(name, "Rejected", "Offer")
+		self.assertEqual(frappe.db.get_value("Job Applicant", name, "pipeline_stage"), "Offer Rejected")

@@ -30,7 +30,7 @@ Guests get their roles automatically when a job is shared with them and lose the
 ## 3. After every deployment
 
 1. Back up: `bench --site <site> backup --with-files`
-2. Update the code and run `bench --site <site> migrate`. It is safe to repeat. It creates the custom fields, roles, standard email templates, the 8 drop reasons, the default pipeline template and the sidebar entries.
+2. Update the code and run `bench --site <site> migrate`. It is safe to repeat. It creates the custom fields, roles, standard email templates, the 12 standard drop reasons, the default pipeline template and the sidebar entries.
 3. `bench build --app hrms` and `bench restart`.
 4. Make sure the scheduler is on: `bench --site <site> enable-scheduler`. Queued emails, the hourly calendar-answer check and the daily guest-expiry check all depend on it.
 5. Smoke test: open a job, move a candidate, send an email, schedule an interview.
@@ -40,7 +40,7 @@ Guests get their roles automatically when a job is shared with them and lose the
 * The standard pipeline is the 15 stages of the default template (Recruitment, Pipeline Template). Changing a template does not change jobs that already copied it.
 * Each job has its own stage table (Job Opening, Pipeline). Stages have a type (Active, Hired, Rejected), a status they map to, a "visible to guests" flag, required fields before a candidate may enter, and an optional email template sent automatically on entry.
 * A stage with candidates in it cannot be deleted. Renaming a stage renames it on the candidates.
-* Dropping a candidate needs a reason (Recruitment, Drop Reason). Dropped candidates keep their stage and can be restored.
+* Drop is on the candidate's card menu and on the form (Pipeline menu). It opens "Reason to drop": pick a reason, add a note, click Drop. Admins add, rename or remove reasons through the "Manage drop reasons" link in that window. Dropped candidates keep their stage, are counted as dropped there, and can be restored. Remove (same menus) deletes the application from the job; the candidate's profile stays.
 * Counters on the job (Hired, In pipeline, Dropped, Headcount as "positions - filled") update on every move.
 
 ## 5. Google setup (once)

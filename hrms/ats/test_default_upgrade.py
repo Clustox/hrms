@@ -92,7 +92,7 @@ class TestRemoveRejectedStages(IntegrationTestCase):
 		frappe.db.set_value(
 			"Job Applicant",
 			people["old_drop"],
-			{"is_dropped": 1, "drop_reason": "Position filled", "dropped_at_stage": "Rejected after Final Interview", "pipeline_stage": "Rejected after Final Interview"},
+			{"is_dropped": 1, "drop_reason": "Other", "dropped_at_stage": "Rejected after Final Interview", "pipeline_stage": "Rejected after Final Interview"},
 		)
 		return job, people
 
@@ -116,17 +116,17 @@ class TestRemoveRejectedStages(IntegrationTestCase):
 		moved = remove_default_rejected_stages()
 		self.assertGreaterEqual(moved, 4)
 		tech = self.applicant(people["tech"])
-		self.assertEqual((tech.pipeline_stage, tech.is_dropped, tech.drop_reason, tech.dropped_at_stage), ("2nd Technical Interview", 1, "Rejected by recruiter", "2nd Technical Interview"))
+		self.assertEqual((tech.pipeline_stage, tech.is_dropped, tech.drop_reason, tech.dropped_at_stage), ("2nd Technical Interview", 1, "Not Qualified", "2nd Technical Interview"))
 		final = self.applicant(people["final"])
-		self.assertEqual((final.pipeline_stage, final.is_dropped, final.drop_reason), ("Final Interview", 1, "Rejected by recruiter"))
+		self.assertEqual((final.pipeline_stage, final.is_dropped, final.drop_reason), ("Final Interview", 1, "Not Qualified"))
 		offer = self.applicant(people["offer"])
-		self.assertEqual((offer.pipeline_stage, offer.is_dropped, offer.drop_reason, offer.status), ("Offer Placed", 1, "Candidate withdrew", "Rejected"))
+		self.assertEqual((offer.pipeline_stage, offer.is_dropped, offer.drop_reason, offer.status), ("Offer Placed", 1, "Rejected the offer", "Rejected"))
 
 	def test_someone_already_dropped_there_keeps_their_own_reason_and_moves_with_the_stage(self):
 		job, people = self.old_job_with_people("_Test Remove C")
 		remove_default_rejected_stages()
 		old = self.applicant(people["old_drop"])
-		self.assertEqual((old.is_dropped, old.drop_reason, old.pipeline_stage, old.dropped_at_stage), (1, "Position filled", "Final Interview", "Final Interview"))
+		self.assertEqual((old.is_dropped, old.drop_reason, old.pipeline_stage, old.dropped_at_stage), (1, "Other", "Final Interview", "Final Interview"))
 
 	def test_people_in_other_stages_are_untouched(self):
 		job, people = self.old_job_with_people("_Test Remove D")
@@ -153,3 +153,34 @@ class TestRemoveRejectedStages(IntegrationTestCase):
 		remove_default_rejected_stages()
 		counters = frappe.db.get_value("Job Opening", job.name, ["dropped_count", "in_pipeline_count"], as_dict=True)
 		self.assertEqual((counters.dropped_count, counters.in_pipeline_count), (4, 1))
+
+
+class TestDocumentPipelineUpgrade(IntegrationTestCase):
+	def test_previous_default_gets_the_document_stages_and_candidates_follow(self):
+		from hrms.ats.backfill import PREVIOUS_DEFAULT_STAGE_NAMES, upgrade_to_document_pipeline
+
+		job = make_job("_Test Document Upgrade").insert()
+		frappe.db.delete("Job Pipeline Stage", {"parent": job.name})
+		for idx, name in enumerate(PREVIOUS_DEFAULT_STAGE_NAMES, start=1):
+			stage_type = "Hired" if name == "Hired" else "Active"
+			frappe.get_doc(
+				{
+					"doctype": "Job Pipeline Stage",
+					"parent": job.name,
+					"parenttype": "Job Opening",
+					"parentfield": "pipeline_stages",
+					"idx": idx,
+					"stage_name": name,
+					"stage_type": stage_type,
+					"maps_to_status": "Hold" if name == "On Hold" else ("Accepted" if stage_type == "Hired" else "Open"),
+				}
+			).insert()
+		applicant = new_applicant(job, "doc.upgrade@example.com").name
+		frappe.db.set_value("Job Applicant", applicant, "pipeline_stage", "Hired")
+
+		self.assertGreaterEqual(upgrade_to_document_pipeline(), 1)
+		names = [r["stage_name"] for r in stage_rows(job.name)]
+		self.assertEqual(names[-2:], ["On Hold", "Onboarding"])
+		self.assertIn("Offer Rejected", names)
+		self.assertEqual(frappe.db.get_value("Job Applicant", applicant, "pipeline_stage"), "Onboarding")
+		self.assertEqual(upgrade_to_document_pipeline(), 0)  # safe to run again

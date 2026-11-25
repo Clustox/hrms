@@ -148,6 +148,16 @@ def job_opening_custom_fields() -> dict:
 				"description": _("Show 'Negotiable' instead of a salary range."),
 				"insert_after": "upper_range",
 			},
+			{
+				"fieldname": "salary_display",
+				"fieldtype": "Data",
+				"label": _("Salary"),
+				"description": _("Shows Negotiable when no salary is defined."),
+				"read_only": 1,
+				"no_copy": 1,
+				"insert_after": "salary_negotiable",
+				"in_list_view": 1,
+			},
 		]
 	}
 
@@ -250,13 +260,30 @@ def job_applicant_custom_fields() -> dict:
 				"in_list_view": 1,
 			},
 			{
+				"fieldname": "held_from_stage",
+				"fieldtype": "Data",
+				"label": _("Held From Stage"),
+				"description": _("The stage the candidate was in before On Hold."),
+				"read_only": 1,
+				"no_copy": 1,
+				"insert_after": "pipeline_stage",
+			},
+			{
+				"fieldname": "drop_note",
+				"fieldtype": "Small Text",
+				"label": _("Drop Note"),
+				"depends_on": "eval:doc.is_dropped",
+				"no_copy": 1,
+				"insert_after": "drop_reason",
+			},
+			{
 				"fieldname": "dropped_at_stage",
 				"fieldtype": "Data",
 				"label": _("Dropped At Stage"),
 				"read_only": 1,
 				"depends_on": "eval:doc.is_dropped",
 				"no_copy": 1,
-				"insert_after": "drop_reason",
+				"insert_after": "drop_note",
 				"in_list_view": 1,
 			},
 			{
@@ -345,6 +372,23 @@ def seed_defaults(commit: bool = True):
 
 
 DEFAULT_DROP_REASONS = [
+	"Above budget",
+	"Accepted another offer",
+	"Cultural fit",
+	"Did not attend the interview",
+	"Not available",
+	"Not Qualified",
+	"Overqualified",
+	"Reference check failed",
+	"Rejected the offer",
+	"Technical test failed",
+	"Unresponsive",
+	"Other",
+]
+# kept for candidates moved in by the upgrade of old data; not offered as a choice in the list
+SYSTEM_DROP_REASONS = ["Rejected before pipeline stages existed"]
+# the first starting list; removed on upgrade when no candidate uses them
+REPLACED_DROP_REASONS = [
 	"Not a fit for the role",
 	"Salary expectation too high",
 	"Candidate withdrew",
@@ -352,16 +396,19 @@ DEFAULT_DROP_REASONS = [
 	"Position filled",
 	"Failed technical assessment",
 	"Duplicate application",
-	"Rejected before pipeline stages existed",
 	"Rejected by recruiter",
 ]
 
 
 def seed_drop_reasons(commit: bool = True):
-	"""after_migrate hook: create the standard drop reasons that are missing."""
-	for reason in DEFAULT_DROP_REASONS:
+	"""after_migrate hook: create the standard drop reasons that are missing, and remove the
+	first starting list's reasons that no candidate uses."""
+	for reason in [*DEFAULT_DROP_REASONS, *SYSTEM_DROP_REASONS]:
 		if not frappe.db.exists("Drop Reason", reason):
 			frappe.get_doc({"doctype": "Drop Reason", "reason": reason}).insert(ignore_permissions=True)
+	for reason in REPLACED_DROP_REASONS:
+		if frappe.db.exists("Drop Reason", reason) and not frappe.db.exists("Job Applicant", {"drop_reason": reason}):
+			frappe.delete_doc("Drop Reason", reason, ignore_permissions=True, force=True)
 	if commit:
 		frappe.db.commit()
 
@@ -391,7 +438,9 @@ def enable_change_history(commit: bool = True):
 
 
 # Standard Job Opening fields the ATS Jobs list also shows (salary range and location)
-LIST_COLUMN_FIELDS = {"Job Opening": ("location", "lower_range", "upper_range")}
+LIST_COLUMN_FIELDS = {"Job Opening": ("location",)}
+# Standard Job Opening columns taken off the list; the salary range is one Salary column instead
+LIST_COLUMN_HIDDEN = {"Job Opening": ("designation", "company", "employment_type", "publish", "lower_range", "upper_range", "description")}
 
 
 DEFAULT_VIEWS = {"Job Applicant": "Kanban"}
@@ -419,23 +468,56 @@ def set_default_views(commit: bool = True):
 
 
 def set_list_columns(commit: bool = True):
-	"""after_migrate hook: show location and salary range as columns of the Job Opening list.
+	"""after_migrate hook: show location as a column and take the noisy standard columns off of the Job Opening list.
 
 	A property setter, so the standard doctype is not edited. The Department and the other
 	Job Opening columns come from the custom field definitions above."""
-	for doctype, fieldnames in LIST_COLUMN_FIELDS.items():
-		for fieldname in fieldnames:
-			frappe.make_property_setter(
-				{
-					"doctype": doctype,
-					"doctype_or_field": "DocField",
-					"fieldname": fieldname,
-					"property": "in_list_view",
-					"value": "1",
-					"property_type": "Check",
-				},
-				is_system_generated=False,
-			)
+	for columns, value in ((LIST_COLUMN_FIELDS, "1"), (LIST_COLUMN_HIDDEN, "0")):
+		for doctype, fieldnames in columns.items():
+			for fieldname in fieldnames:
+				frappe.make_property_setter(
+					{
+						"doctype": doctype,
+						"doctype_or_field": "DocField",
+						"fieldname": fieldname,
+						"property": "in_list_view",
+						"value": value,
+						"property_type": "Check",
+					},
+					is_system_generated=False,
+				)
+	set_job_list_view_settings()
 	if commit:
 		frappe.db.commit()
 	frappe.clear_cache()
+
+
+JOB_LIST_COLUMNS = [
+	("job_title", "Job Title", 200),
+	("status_field", "Status", None),
+	("department", "Department", None),
+	("location", "Location", None),
+	("headcount", "Headcount", None),
+	("job_owner", "Job Owner", None),
+	("salary_display", "Salary", 270),
+]
+
+
+def set_job_list_view_settings():
+	"""The Jobs list columns. A saved List View Settings record overrides the in-list-view flags,
+	so it is set here too (position, department, location, headcount, owner, salary, status)."""
+	import json
+
+	columns = []
+	for fieldname, label, width in JOB_LIST_COLUMNS:
+		column = {"fieldname": fieldname, "label": label}
+		if width:
+			column["width"] = width
+		columns.append(column)
+	doc = (
+		frappe.get_doc("List View Settings", "Job Opening")
+		if frappe.db.exists("List View Settings", "Job Opening")
+		else frappe.get_doc({"doctype": "List View Settings", "name": "Job Opening"})
+	)
+	doc.fields = json.dumps(columns)
+	doc.save(ignore_permissions=True) if not doc.is_new() else doc.insert(ignore_permissions=True)
