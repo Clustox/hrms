@@ -49,12 +49,22 @@ def find_duplicate(email: str | None, phone: str | None, exclude: str | None = N
 
 
 def sync_applicant_card_fields(doc, method=None):
-	"""Candidate on_update: the current title and employer shown on the board cards follow the
-	candidate. Applicants copy them when they are saved; this covers later edits."""
+	"""Candidate on_update: the profile shown on the applications (current title and employer on the board
+	cards, skills, education, work experience) follows the candidate."""
+	copy_profile_to_applicants(doc.name)
+
+
+def copy_profile_to_applicants(candidate: str) -> None:
+	values = frappe.db.get_value(
+		"Candidate", candidate, ["current_title", "current_employer", "skills", "education", "work_history"], as_dict=True
+	)
+	if not values:
+		return
 	frappe.db.sql(
-		"""update `tabJob Applicant` set candidate_title = %s, candidate_employer = %s
+		"""update `tabJob Applicant` set candidate_title = %s, candidate_employer = %s,
+		skills = %s, education = %s, work_experience = %s
 		where candidate = %s""",
-		(doc.current_title, doc.current_employer, doc.name),
+		(values.current_title, values.current_employer, values.skills, values.education, values.work_history, candidate),
 	)
 
 

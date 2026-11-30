@@ -186,8 +186,8 @@ frappe.ui.form.on("Interview", {
 				{
 					fieldname: "result",
 					fieldtype: "Select",
-					options: ["", "Cleared", "Rejected"],
-					label: __("Result"),
+					options: ["", "Recommend", "Reject", "Not Recommend"], // ATS: the recommendation
+					label: __("Recommendation"),
 					reqd: 1,
 				},
 				{

@@ -190,7 +190,7 @@ function add_candidate_avatars_to_kanban_cards() {
 		".ats-applicant-board .kanban-column{flex:0 0 300px !important;width:300px;min-width:300px;max-width:300px}" +
 		".ats-applicant-board .kanban-title-area,.ats-applicant-board .kanban-card-body{min-width:0}" +
 		".ats-card-text{min-width:0;overflow:hidden}" +
-		".ats-applicant-board .kanban-card-wrapper .kanban-card{min-height:190px}" +
+		".ats-applicant-board .kanban-card-wrapper .kanban-card{min-height:0}" +
 		".ats-applicant-board .kanban-card-header{height:auto !important;overflow:visible !important;align-items:flex-start}" +
 		".ats-card-text{flex:1 1 auto;min-width:0}" +
 		".ats-card-info{margin-top:1px;padding-left:0;color:var(--text-muted);font-size:12px;line-height:1.35}" +
@@ -202,7 +202,7 @@ function add_candidate_avatars_to_kanban_cards() {
 		".ats-card-actions .ats-act:hover,.ats-card-info .ats-act:hover{color:var(--text-color)}" +
 		".ats-card-actions svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}" +
 		".ats-card-info .ats-info-times .ats-act{margin-left:auto}" +
-		".ats-card-menu{position:absolute;right:0;top:20px;z-index:20;background:var(--card-bg,#fff);border:1px solid var(--border-color);" +
+		".ats-card-menu{position:fixed;z-index:1050;background:var(--card-bg,#fff);border:1px solid var(--border-color);" +
 		"border-radius:8px;box-shadow:var(--shadow-md);min-width:130px;padding:4px 0}" +
 		".ats-card-menu div{padding:6px 12px;cursor:pointer;color:var(--text-color);font-size:12px}.ats-card-menu div:hover{background:var(--control-bg)}" +
 		".ats-applicant-board .kanban-column{position:relative;padding-bottom:36px}" +
@@ -538,7 +538,20 @@ document.addEventListener(
 			const menu = document.createElement("div");
 			menu.className = "ats-card-menu";
 			menu.innerHTML = `<div data-item="open">${__("Open")}</div><div data-item="email">${__("Send Email")}</div><div data-item="drop">${__("Drop")}</div><div data-item="remove">${__("Remove")}</div>`;
-			button.closest(".ats-card-actions").appendChild(menu);
+			// drawn on the page, not inside the card, so no card or column can clip it
+				document.body.appendChild(menu);
+				const place = button.getBoundingClientRect();
+				const height = menu.offsetHeight + 30; // room for "Move Back", added a moment later
+				menu.style.right = `${Math.max(8, window.innerWidth - place.right)}px`;
+				menu.style.top =
+					place.bottom + height > window.innerHeight
+						? `${Math.max(8, place.top - height + 24)}px`
+						: `${place.bottom + 4}px`;
+				const close_on_scroll = () => {
+					menu.remove();
+					document.removeEventListener("scroll", close_on_scroll, true);
+				};
+				document.addEventListener("scroll", close_on_scroll, true);
 			// a candidate on hold can go back to the stage they came from
 			frappe.db.get_value("Job Applicant", name, "status").then((r) => {
 				if (!r.message || r.message.status !== "Hold" || !menu.isConnected) return;

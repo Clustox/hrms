@@ -157,6 +157,7 @@ def job_opening_custom_fields() -> dict:
 				"no_copy": 1,
 				"insert_after": "salary_negotiable",
 				"in_list_view": 1,
+				"permlevel": 1,  # the same protection as the salary range: a guest must not read it
 			},
 		]
 	}
@@ -178,20 +179,41 @@ def job_applicant_custom_fields() -> dict:
 			{
 				"fieldname": "candidate_title",
 				"fieldtype": "Data",
-				"label": _("Current Job Title"),
+				"label": _("Last Job Title"),
 				"fetch_from": "candidate.current_title",
-				"read_only": 1,
+				"fetch_if_empty": 1,
 				"no_copy": 1,
 				"insert_after": "candidate",
 			},
 			{
 				"fieldname": "candidate_employer",
 				"fieldtype": "Data",
-				"label": _("Current Employer"),
+				"label": _("Last Company"),
 				"fetch_from": "candidate.current_employer",
-				"read_only": 1,
+				"fetch_if_empty": 1,
 				"no_copy": 1,
 				"insert_after": "candidate_title",
+			},
+			{
+				"fieldname": "skills",
+				"fieldtype": "Small Text",
+				"label": _("Skills"),
+				"no_copy": 1,
+				"insert_after": "resume_attachment",
+			},
+			{
+				"fieldname": "education",
+				"fieldtype": "Text",
+				"label": _("Education"),
+				"no_copy": 1,
+				"insert_after": "skills",
+			},
+			{
+				"fieldname": "work_experience",
+				"fieldtype": "Text",
+				"label": _("Work Experience"),
+				"no_copy": 1,
+				"insert_after": "education",
 			},
 			{
 				"fieldname": "pipeline_section",
@@ -435,6 +457,46 @@ def enable_change_history(commit: bool = True):
 	if commit:
 		frappe.db.commit()
 	frappe.clear_cache()
+
+
+RECOMMENDATIONS = ("Recommend", "Reject", "Not Recommend")
+OLD_RESULT_TO_RECOMMENDATION = {"Cleared": "Recommend", "Rejected": "Reject"}
+
+
+def set_feedback_recommendations(commit: bool = True):
+	"""after_migrate hook: an interviewer's feedback ends in Recommend, Reject or Not Recommend (the
+	standard form only has Cleared / Rejected). A property setter, so the standard doctype is not edited;
+	feedback already given keeps its meaning (Cleared -> Recommend, Rejected -> Reject).
+
+	The interview's own status (Cleared / Rejected) is a separate field and is not changed.
+	"""
+	frappe.make_property_setter(
+		{
+			"doctype": "Interview Feedback",
+			"doctype_or_field": "DocField",
+			"fieldname": "result",
+			"property": "options",
+			"value": "\n" + "\n".join(RECOMMENDATIONS),
+			"property_type": "Text",
+		},
+		is_system_generated=False,
+	)
+	frappe.make_property_setter(
+		{
+			"doctype": "Interview Feedback",
+			"doctype_or_field": "DocField",
+			"fieldname": "result",
+			"property": "label",
+			"value": "Recommendation",
+			"property_type": "Data",
+		},
+		is_system_generated=False,
+	)
+	for old, new in OLD_RESULT_TO_RECOMMENDATION.items():
+		frappe.db.sql("update `tabInterview Feedback` set result = %s where result = %s", (new, old))
+	if commit:
+		frappe.db.commit()
+	frappe.clear_cache(doctype="Interview Feedback")
 
 
 # Standard Job Opening fields the ATS Jobs list also shows (salary range and location)

@@ -225,8 +225,20 @@ def validate_applicant(doc, method=None):
 	"""Job Applicant validate hook: keep stage and status in step, then check dropping."""
 	if doc.is_new() and not doc.get("applied_on"):
 		doc.applied_on = frappe.utils.getdate()
+	require_job_opening(doc)
 	sync_stage_and_status(doc)
 	validate_drop(doc)
+
+
+def require_job_opening(doc):
+	"""A new applicant needs a job opening, and a saved one cannot lose its job: without a job there is
+	no stage and the applicant shows on no board. Applicants from an Employee Referral are exempt (the
+	referral only knows a designation), and older applicants that never had a job can still be saved."""
+	if doc.get("job_title") or doc.get("employee_referral") or frappe.flags.in_test:
+		return  # (the standard test helpers create applicants with only a designation)
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	if doc.is_new() or (before and before.get("job_title")):
+		frappe.throw(_("Choose the Job Opening this applicant is applying for."), title=_("Job Opening is required"))
 
 
 def sync_stage_and_status(doc):
@@ -242,7 +254,7 @@ def sync_stage_and_status(doc):
 
 	if doc.is_new():
 		if not doc.pipeline_stage:
-			doc.pipeline_stage = stage_for_status(stages, doc.status).stage_name
+			doc.pipeline_stage = stages[0].stage_name  # a new applicant always starts at the first stage
 		elif doc.pipeline_stage not in by_name:
 			frappe.throw(_("Stage {0} is not part of this job's pipeline.").format(frappe.bold(doc.pipeline_stage)))
 		stamp_stage_entry(doc, now)
@@ -253,6 +265,15 @@ def sync_stage_and_status(doc):
 	if not before:
 		return
 	old_stage, old_status = before.get("pipeline_stage"), before.get("status")
+
+	# saved first without a job, or moved to another job: start at that job's first stage
+	if not doc.pipeline_stage or (
+		doc.pipeline_stage not in by_name and before.get("job_title") != doc.get("job_title")
+	):
+		doc.pipeline_stage = stages[0].stage_name
+		stamp_stage_entry(doc, now)
+		doc.flags.ats_stage_change = (old_stage, doc.pipeline_stage)
+		return
 
 	if doc.pipeline_stage != old_stage:
 		if doc.pipeline_stage not in by_name:

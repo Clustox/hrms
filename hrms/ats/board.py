@@ -159,3 +159,36 @@ def refresh_board_cards() -> int:
 			frappe.db.set_value("Kanban Board", name, "fields", wanted)
 			changed += 1
 	return changed
+
+
+def remove_from_board_order(doc, method=None):
+	"""Job Applicant on_trash: the board keeps each column's card order as a list of names. Take a
+	deleted applicant out of it, or the board shows a "Not found" popup for the missing card."""
+	for column in frappe.get_all(
+		"Kanban Board Column", filters={"order": ["like", f"%{doc.name}%"]}, fields=["name", "order"]
+	):
+		try:
+			names = json.loads(column.order or "[]")
+		except ValueError:
+			continue
+		kept = [n for n in names if n != doc.name]
+		if len(kept) != len(names):
+			frappe.db.set_value("Kanban Board Column", column.name, "order", json.dumps(kept))
+
+
+def clean_board_orders() -> int:
+	"""Drop names of applicants that no longer exist from every board column. Returns how many."""
+	existing = set(frappe.get_all("Job Applicant", pluck="name"))
+	removed = 0
+	for column in frappe.get_all("Kanban Board Column", filters={"order": ["is", "set"]}, fields=["name", "order"]):
+		try:
+			names = json.loads(column.order or "[]")
+		except ValueError:
+			continue
+		if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+			continue
+		kept = [n for n in names if n in existing]
+		if len(kept) != len(names):
+			removed += len(names) - len(kept)
+			frappe.db.set_value("Kanban Board Column", column.name, "order", json.dumps(kept))
+	return removed
