@@ -254,6 +254,66 @@ class TestLeaveApplication(HRMSTestSuite):
 		for d in ("2018-01-01", "2018-01-02", "2018-01-03"):
 			self.assertTrue(getdate(d) in dates)
 
+	def test_request_based_wfh_does_not_block_leave(self):
+		"""A request-based Work From Home / On Duty attendance must not block a
+		leave application (it is superseded -> On Leave on submit), while a
+		genuine non-request worked Present day still blocks it."""
+		from hrms.hr.doctype.leave_application.leave_application import AttendanceAlreadyMarkedError
+
+		employee = get_employee()
+		date = "2019-02-01"
+		company = frappe.db.get_value("Employee", employee.name, "company")
+
+		ar = frappe.get_doc(
+			{
+				"doctype": "Attendance Request",
+				"employee": employee.name,
+				"from_date": date,
+				"to_date": date,
+				"reason": "Work From Home",
+				"company": company,
+			}
+		)
+		ar.flags.ignore_mandatory = True
+		ar.flags.ignore_validate = True
+		ar.insert(ignore_permissions=True)
+
+		wfh = frappe.get_doc(
+			{
+				"doctype": "Attendance",
+				"employee": employee.name,
+				"attendance_date": date,
+				"company": company,
+				"status": "Work From Home",
+				"attendance_request": ar.name,
+			}
+		)
+		wfh.flags.ignore_validate = True
+		wfh.insert(ignore_permissions=True)
+		wfh.submit()
+
+		la = frappe.new_doc("Leave Application")
+		la.employee = employee.name
+		la.from_date = la.to_date = date
+		la.validate_attendance()  # request-based WFH: must not raise
+
+		wfh.cancel()
+		frappe.delete_doc("Attendance", wfh.name, force=1)
+		worked = frappe.get_doc(
+			{
+				"doctype": "Attendance",
+				"employee": employee.name,
+				"attendance_date": date,
+				"company": company,
+				"status": "Present",
+			}
+		)
+		worked.flags.ignore_validate = True
+		worked.insert(ignore_permissions=True)
+		worked.submit()
+		# genuine worked Present (no attendance_request): must still block
+		self.assertRaises(AttendanceAlreadyMarkedError, la.validate_attendance)
+
 	def test_overwrite_half_day_attendance(self):
 		mark_attendance("_T-Employee-00001", "2023-01-02", "Absent")
 
@@ -676,6 +736,45 @@ class TestLeaveApplication(HRMSTestSuite):
 		)
 
 		self.assertRaises(frappe.ValidationError, leave_application.insert)
+
+	@assign_holiday_list("_Test Holiday List", "_Test Company")
+	def test_max_continuous_days_ignores_own_saved_dates_on_edit(self):
+		employee = get_employee()
+		leave_type = frappe.get_doc(
+			leave_type_name="Test Own Dates Leave Type",
+			doctype="Leave Type",
+			max_continuous_days_allowed=1,
+		).insert()
+		make_allocation_record(
+			employee=employee.name, leave_type=leave_type.name, from_date="2013-01-01", to_date="2013-12-31"
+		)
+		leave_application = frappe.get_doc(
+			doctype="Leave Application",
+			employee=employee.name,
+			leave_type=leave_type.name,
+			from_date="2013-03-13",
+			to_date="2013-03-13",
+			company="_Test Company",
+			status="Pending",
+		).insert()
+
+		# moving the one-day leave to the day before must not count its own saved dates
+		leave_application.from_date = leave_application.to_date = "2013-03-12"
+		leave_application.save()
+		self.assertEqual(str(leave_application.from_date), "2013-03-12")
+
+		# a real neighbour still counts
+		frappe.get_doc(
+			doctype="Leave Application",
+			employee=employee.name,
+			leave_type=leave_type.name,
+			from_date="2013-03-14",
+			to_date="2013-03-14",
+			company="_Test Company",
+			status="Pending",
+		).insert()
+		leave_application.from_date = leave_application.to_date = "2013-03-13"
+		self.assertRaises(frappe.ValidationError, leave_application.save)
 
 	@assign_holiday_list("_Test Holiday List", "_Test Company")
 	def test_max_consecutive_leaves_across_leave_applications(self):
@@ -1271,6 +1370,68 @@ class TestLeaveApplication(HRMSTestSuite):
 		details = get_leave_allocation_records(employee.name, add_days(cf_expiry, -1), leave_type.name)
 		# filters out old CF leaves (15 i.e total 45)
 		self.assertEqual(details[leave_type.name]["total_leaves_allocated"], 30.0)
+
+	def test_half_day_leave_allowed_on_a_day_marked_present(self):
+		"""A half-day leave is taken on a day the employee also works: a real Present attendance on that day is
+		not a clash. Full-day leaves, and a multi-day leave covering a Present day, are still blocked."""
+		from hrms.hr.doctype.leave_application.leave_application import AttendanceAlreadyMarkedError
+
+		date = "2023-01-04"
+		mark_attendance("_T-Employee-00001", date, "Present")
+
+		def draft(**kwargs):
+			la = frappe.new_doc("Leave Application")
+			la.employee = "_T-Employee-00001"
+			la.from_date = la.to_date = date
+			la.update(kwargs)
+			return la
+
+		draft(half_day=1, half_day_date=date).validate_attendance()  # half day on the Present day: allowed
+		draft(half_day=1).validate_attendance()  # half_day_date is only filled in later: still allowed
+		self.assertRaises(AttendanceAlreadyMarkedError, draft().validate_attendance)  # full day: blocked
+		# two days, half day on the second: the first day is still Present, so blocked
+		self.assertRaises(
+			AttendanceAlreadyMarkedError,
+			draft(to_date=add_days(date, 1), half_day=1, half_day_date=add_days(date, 1)).validate_attendance,
+		)
+
+	def test_half_day_leave_on_present_day_becomes_half_day_and_cancel_restores_present(self):
+		date = "2023-01-04"
+		mark_attendance("_T-Employee-00001", date, "Present")
+		make_allocation_record(from_date="2023-01-01", to_date="2023-12-31")
+
+		application = self.get_application(self.leave_application)
+		application.status = "Approved"
+		application.from_date = application.to_date = date
+		application.half_day = 1
+		application.half_day_date = date
+		application.submit()
+
+		attendance_name = frappe.db.get_value("Attendance", {"attendance_date": date}, "name")
+		attendance = frappe.db.get_value(
+			"Attendance",
+			attendance_name,
+			["status", "half_day_status", "leave_type", "leave_application", "docstatus"],
+			as_dict=True,
+		)
+		self.assertEqual(attendance.status, "Half Day")
+		self.assertEqual(attendance.half_day_status, "Present")
+		self.assertEqual(attendance.leave_application, application.name)
+		self.assertEqual(attendance.docstatus, 1)
+
+		# cancelling the leave must not take the day's real attendance with it
+		application.cancel()
+		attendance = frappe.db.get_value(
+			"Attendance",
+			attendance_name,
+			["status", "half_day_status", "leave_type", "leave_application", "docstatus"],
+			as_dict=True,
+		)
+		self.assertEqual(attendance.status, "Present")
+		self.assertIsNone(attendance.half_day_status)
+		self.assertFalse(attendance.leave_type)
+		self.assertFalse(attendance.leave_application)
+		self.assertEqual(attendance.docstatus, 1)
 
 	def test_modifying_attendance_when_half_day_exists_from_checkins(self):
 		employee = get_employee()

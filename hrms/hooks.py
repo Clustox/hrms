@@ -189,6 +189,7 @@ permission_query_conditions = {
 	"Attendance Request": "hrms.request_visibility.attendance_request_query",
 	"Shift Request": "hrms.request_visibility.shift_request_query",
 	"Expense Claim": "hrms.request_visibility.expense_claim_query",
+	"Expense Request": "hrms.request_visibility.expense_request_query",
 }
 
 has_permission = {
@@ -196,6 +197,7 @@ has_permission = {
 	"Attendance Request": "hrms.request_visibility.has_permission",
 	"Shift Request": "hrms.request_visibility.has_permission",
 	"Expense Claim": "hrms.request_visibility.has_permission",
+	"Expense Request": "hrms.request_visibility.expense_request_has_permission",
 }
 
 has_upload_permission = {"Employee": "erpnext.setup.doctype.employee.employee.has_upload_permission"}
@@ -304,6 +306,14 @@ doc_events = {
 	# NB: Leave Application telemetry (on_submit) is registered in the single
 	# "Leave Application" entry above -- do NOT re-add a key for it here.
 	"Expense Claim": {"on_submit": "hrms.telemetry.on_expense_claim_submit"},
+	# Clustox: stage emails as an Expense Request moves through the approval
+	# workflow (manager -> HR inbox -> Accounts inbox -> requester).
+	"Expense Request": {"on_update": "hrms.expense_request_notify.notify_on_state_change"},
+	# Clustox: cap an incomplete/forgotten-check-out session at 18h (see
+	# hrms/attendance_cap.py) -- stops the overnight check-out buffer from
+	# producing an implausible 18h+ working day. Keep this the ONLY "Attendance"
+	# key in doc_events (dict last-key-wins silently drops earlier duplicates).
+	"Attendance": {"validate": "hrms.attendance_cap.cap_long_session"},
 	"Attendance Request": {
 		# Clustox: notify the employee's manager when a request is raised, and
 		# the employee when their manager approves it (see attendance_request_notify).
@@ -344,6 +354,8 @@ scheduler_events = {
 	],
 	"hourly": [
 		"hrms.hr.doctype.daily_work_summary_group.daily_work_summary_group.trigger_emails",
+		# Clustox: a post-midnight check-out arriving after the day's Attendance was made
+		"hrms.overnight_attendance.reconcile_recent",
 	],
 	"hourly_long": [
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
@@ -362,6 +374,10 @@ scheduler_events = {
 		"hrms.hr.doctype.interview.interview.send_daily_feedback_reminder",
 		"hrms.hr.doctype.shift_assignment.shift_assignment.mark_expired_shift_assignments_as_inactive",
 		"hrms.hr.doctype.job_opening.job_opening.close_expired_job_openings",
+		# Clustox: mark WFH/On Duty attendance for approved requests once the
+		# employee has checked in (requests approved before the day mark nothing
+		# until a check-in lands).
+		"hrms.hr.doctype.attendance_request.attendance_request.reconcile_requested_attendance",
 		"hrms.telemetry.capture_daily_attendance_pulse",
 	],
 	"daily_long": [
@@ -426,6 +442,10 @@ global_search_doctypes = {
 # override_whitelisted_methods = {
 # 	"frappe.desk.doctype.event.event.get_events": "hrms.event.get_events"
 # }
+override_whitelisted_methods = {
+	# Clustox: HR can create an employee's login without Create permission on User
+	"erpnext.setup.doctype.employee.employee.create_user": "hrms.overrides.employee_user.create_user",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

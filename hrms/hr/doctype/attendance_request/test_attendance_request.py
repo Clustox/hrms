@@ -2,7 +2,7 @@
 # See license.txt
 
 import frappe
-from frappe.utils import add_days, add_months, get_year_ending, get_year_start, getdate
+from frappe.utils import add_days, add_months, date_diff, get_year_ending, get_year_start, getdate
 
 from hrms.hr.doctype.attendance.attendance import mark_attendance
 from hrms.hr.doctype.attendance_request.attendance_request import OverlappingAttendanceRequestError
@@ -84,6 +84,17 @@ class TestAttendanceRequest(HRMSTestSuite):
 		attendance_request.cancel()
 		records = self.get_attendance_records(attendance_request.name)
 		self.assertEqual(records[0].docstatus, 2)
+
+	def test_wfh_requires_checkin(self):
+		"Without a check-in, a WFH/On Duty request marks no attendance (day stays free for leave)."
+		attendance_request = create_attendance_request(
+			employee=self.employee.name,
+			reason="Work From Home",
+			company="_Test Company",
+			skip_checkin=True,
+		)
+		records = self.get_attendance_records(attendance_request.name)
+		self.assertEqual(len(records), 0)
 
 	def test_overwrite_attendance(self):
 		attendance_name = mark_attendance(self.employee.name, getdate(), "Absent")
@@ -184,6 +195,7 @@ class TestAttendanceRequest(HRMSTestSuite):
 
 		# adding an extra day to the attendance request
 		attendance_request.to_date = add_days(today, 1)
+		seed_checkin(self.employee.name, add_days(today, 1))
 		attendance_request.save()
 		attendance_request.submit()
 		# attendance created for the third day
@@ -192,6 +204,7 @@ class TestAttendanceRequest(HRMSTestSuite):
 
 	def test_half_day_status_change(self):
 		# when new attendance is created via attendance request
+		seed_checkin(self.employee.name, getdate())
 		attendance_request = frappe.get_doc(
 			{
 				"doctype": "Attendance Request",
@@ -213,6 +226,7 @@ class TestAttendanceRequest(HRMSTestSuite):
 
 	def test_half_day_status_change_when_existing_attendance_is_updated(self):
 		# when existing attendance is updated via attendance request
+		seed_checkin(self.employee.name, getdate())
 		frappe.get_doc(
 			{
 				"doctype": "Attendance",
@@ -247,6 +261,7 @@ class TestAttendanceRequest(HRMSTestSuite):
 		today = getdate()
 
 		mark_attendance(self.employee.name, today, "Half Day", half_day_status="Absent")
+		seed_checkin(self.employee.name, today)
 
 		attendance_request = frappe.get_doc(
 			{
@@ -304,6 +319,7 @@ class TestAttendanceRequest(HRMSTestSuite):
 		shift_type.enable_auto_attendance = 1
 		shift_type.save()
 		create_shift_assignment(self.employee.name, shift_type.name, add_days(today, -1), add_days(today, 1))
+		seed_checkin(self.employee.name, today)
 
 		# 3) Attendance request for the other half — creates half-day attendance
 		attendance_request = frappe.get_doc(
@@ -443,9 +459,28 @@ def get_employee():
 	return frappe.get_doc("Employee", "_T-Employee-00001")
 
 
+def seed_checkin(employee: str, date) -> None:
+	"""A WFH/On Duty day is only marked once the employee has checked in that
+	day, so tests that build an Attendance Request inline must seed a check-in
+	on the covered date for attendance to be created."""
+	frappe.get_doc(
+		{
+			"doctype": "Employee Checkin",
+			"employee": employee,
+			"time": f"{getdate(date)} 10:00:00",
+			"log_type": "IN",
+		}
+	).insert(ignore_permissions=True)
+
+
 def create_attendance_request(**args: dict) -> dict:
 	args = frappe._dict(args)
 	today = getdate()
+	# A WFH/On Duty day is only marked when the employee checked in that day, so
+	# by default we seed a check-in across the request range (keeps the existing
+	# attendance-creation assertions valid). Pass skip_checkin=True to exercise
+	# the "no check-in -> no attendance" path.
+	skip_checkin = args.pop("skip_checkin", False)
 
 	attendance_request = frappe.get_doc(
 		{
@@ -461,6 +496,18 @@ def create_attendance_request(**args: dict) -> dict:
 
 	if args:
 		attendance_request.update(args)
+
+	if not skip_checkin:
+		for n in range(date_diff(attendance_request.to_date, attendance_request.from_date) + 1):
+			d = getdate(add_days(attendance_request.from_date, n))
+			frappe.get_doc(
+				{
+					"doctype": "Employee Checkin",
+					"employee": attendance_request.employee,
+					"time": f"{d} 10:00:00",
+					"log_type": "IN",
+				}
+			).insert(ignore_permissions=True)
 
 	return attendance_request.submit()
 

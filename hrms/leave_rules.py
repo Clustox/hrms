@@ -4,22 +4,20 @@ Application / Leave Allocation, applied everywhere (/hrms PWA, desk, API).
 Registered via hooks.py `doc_events`. Rules that the policy states but Frappe
 does not enforce natively are implemented here:
 
-  * advance-notice periods (Annual 3/30, Religious 15, Marriage 45, Hajj 60)
   * gender restriction (Maternity = Female, Paternity = Male)
-  * "once in employment" (Hajj/Umrah)
   * probation (first 90 days): Casual blocked, Sick capped at 2
   * no leave during the notice/resignation period
   * Casual cannot be combined with another leave or an adjacent holiday
   * sandwich leave (leave immediately before AND after a holiday) not allowed
+    -- Casual Leave only
   * medical proof (attachment) required for Sick Leave over 2 days
   * Compensatory Off expires 1 month after it is earned
 
 Enforcement = HARD BLOCK. Users holding an HR/override role bypass the rules
 only when applying on ANOTHER employee's behalf (approved exceptions /
-emergencies); their OWN leave always follows the policy. Emergencies applied
-on/for the same day or a past date are exempt from the advance-notice rule —
-except Annual Leave, which must always be planned and always requires the
-3/30-day notice.
+emergencies); their OWN leave always follows the policy. No leave type has an
+advance-notice requirement: leave can be applied for any time before its start
+date and up to 7 days after it (see validate_backdate_limit).
 """
 
 import frappe
@@ -37,8 +35,6 @@ CASUAL = "Casual Leave"
 COMP_OFF = "Compensatory Off"
 
 GENDER_REQUIRED = {"Maternity Leave": "Female", "Paternity Leave": "Male"}
-FIXED_NOTICE_DAYS = {"Religious Leave": 15, "Marriage Leave": 45, "Hajj Umrah Leave": 60}
-ONCE_TYPES = {"Hajj Umrah Leave"}
 
 
 def _bypass(doc) -> bool:
@@ -136,22 +132,9 @@ def validate_leave_application(doc, method=None):
     if req_gender and (emp.get("gender") or "") != req_gender:
         frappe.throw(_("{0} is only available to {1} employees.").format(lt, req_gender))
 
-    # 2) once in employment
-    if lt in ONCE_TYPES and frappe.db.exists("Leave Application", {
-        "employee": doc.employee, "leave_type": lt,
-        "docstatus": ["<", 2], "name": ["!=", doc.name or "new"],
-    }):
-        frappe.throw(_("{0} can be availed only once during employment.").format(lt))
-
-    # 3) advance notice. Annual Leave must always be planned — no same-day/backdated
-    #    exemption (applying for today, a past date, or inside the notice window is
-    #    blocked). Other notice-based types stay exempt for same-day/backdated (emergency).
-    needed = (3 if days <= 2 else 30) if lt == ANNUAL else FIXED_NOTICE_DAYS.get(lt)
-    if needed and (lt == ANNUAL or frm > getdate(today())):
-        earliest = add_days(getdate(today()), needed)
-        if frm < earliest:
-            frappe.throw(_("{0} requires at least {1} days notice. "
-                           "Earliest start date is {2}.").format(lt, needed, earliest))
+    # 3) (no advance-notice rule: no leave type needs a minimum notice period. An
+    #    employee may apply any time before the start date, and up to
+    #    BACKDATE_LIMIT_DAYS after it -- see validate_backdate_limit.)
 
     # 4) probation (first 90 days from joining, unless confirmed earlier)
     doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
@@ -181,9 +164,10 @@ def validate_leave_application(doc, method=None):
         if _other_leave_on(doc, add_days(frm, -1)) or _other_leave_on(doc, add_days(to, 1)):
             frappe.throw(_("Casual Leave cannot be combined with another leave."))
 
-    # 7) sandwich leave (leave immediately before AND after a holiday run)
-    if hl and (_sandwiched_on(doc, hl, add_days(frm, -1))
-               or _sandwiched_on(doc, hl, add_days(to, 1))):
+    # 7) sandwich leave (leave immediately before AND after a holiday run) --
+    #    applies to Casual Leave only; other leave types may bridge holidays.
+    if lt == CASUAL and hl and (_sandwiched_on(doc, hl, add_days(frm, -1))
+                                or _sandwiched_on(doc, hl, add_days(to, 1))):
         frappe.throw(_("Sandwich leave is not allowed — you cannot take leave "
                        "immediately before and after a holiday/weekend."))
 
@@ -210,18 +194,30 @@ def validate_backdate_limit(doc, method=None):
     after the fact -- but no further back. Start dates older than the window are
     hard-blocked.
 
-    HR / System Manager / Administrator are exempt and may backdate any number
-    of days (corrections on anyone's behalf). This is a fixed-window replacement
+    Only the applicant applying for their OWN leave is limited. An approver /
+    manager (or HR) acting on someone else's request is never blocked, so a
+    manager can approve a team member's leave at any time after it was raised,
+    even once it has aged past the window. HR / System Manager / Administrator
+    are additionally exempt for their own corrections. This is a fixed-window
+    replacement
     for Frappe's all-or-nothing `restrict_backdated_leave_application` setting,
     which is therefore turned OFF for this site -- if that setting is ever turned
     back on it would block employees before this rule runs.
 
-    Annual Leave is separately blocked from ANY backdating by the advance-notice
-    rule in validate_leave_application; this window applies to the other types."""
+    The window is the same for every leave type."""
     if not doc.get("from_date"):
         return
-    if set(frappe.get_roles()) & OVERRIDE_ROLES:
+    # Apply-time rule: it limits the EMPLOYEE applying for their OWN leave. An
+    # approver / manager / HR acting on someone else's request is never blocked --
+    # approval happens later than the request, so "today" has moved on, and a
+    # manager must be able to approve their team's requests at any time after they
+    # were raised (HR request, Faryal 2026-11-18). Without this, a request that was
+    # within the window when raised became un-approvable once it aged past 7 days.
+    owner_user = frappe.db.get_value("Employee", doc.employee, "user_id")
+    if owner_user != frappe.session.user:
         return
+    if set(frappe.get_roles()) & OVERRIDE_ROLES:
+        return  # HR / Admin may backdate their own corrections too, unchanged
     days_back = date_diff(getdate(today()), getdate(doc.from_date))
     if days_back > BACKDATE_LIMIT_DAYS:
         earliest = add_days(getdate(today()), -BACKDATE_LIMIT_DAYS)

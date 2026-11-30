@@ -2,10 +2,21 @@
 # For license information, please see license.txt
 
 
+from datetime import timedelta
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, date_diff, format_date, get_link_to_form, getdate, nowdate
+from frappe.utils import (
+	add_days,
+	date_diff,
+	format_date,
+	get_datetime,
+	get_link_to_form,
+	getdate,
+	now_datetime,
+	nowdate,
+)
 
 from erpnext.setup.doctype.employee.employee import is_holiday
 
@@ -311,7 +322,28 @@ class AttendanceRequest(Document):
 			)
 			return False
 
+		# A Work From Home / On Duty day only counts as attendance if the employee
+		# actually checked in that day. Without a check-in the day is left open, so
+		# it neither shows as a worked day nor blocks a leave application.
+		if not self._has_checkin(attendance_date):
+			return False
+
 		return True
+
+	def _has_checkin(self, attendance_date) -> bool:
+		day = getdate(attendance_date)
+		next_day = add_days(day, 1)
+		return bool(
+			frappe.get_all(
+				"Employee Checkin",
+				filters=[
+					["employee", "=", self.employee],
+					["time", ">=", str(day)],
+					["time", "<", str(next_day)],
+				],
+				limit=1,
+			)
+		)
 
 	def has_leave_record(self, attendance_date: str) -> str | None:
 		filters = {
@@ -341,15 +373,20 @@ class AttendanceRequest(Document):
 		)
 
 	def get_attendance_doc(self, attendance_date: str) -> str | None:
-		attendance = frappe.db.exists(
-			"Attendance",
-			{
-				"employee": self.employee,
-				"attendance_date": attendance_date,
-				"docstatus": ("!=", 2),
-				"shift": self.shift,
-			},
-		)
+		filters = {
+			"employee": self.employee,
+			"attendance_date": attendance_date,
+			"docstatus": ("!=", 2),
+		}
+		# When the request carries a shift, match that shift (so a multi-shift day
+		# keeps one attendance per shift). When it has no shift (the typical WFH
+		# request), match the day's attendance regardless of shift, so a Present
+		# row already created by process_auto_attendance from the check-in is
+		# relabelled in place (-> Work From Home) instead of triggering a
+		# DuplicateAttendanceError on insert.
+		if self.shift:
+			filters["shift"] = self.shift
+		attendance = frappe.db.exists("Attendance", filters)
 		return frappe.get_doc("Attendance", attendance) if attendance else None
 
 	def get_attendance_status(self, attendance_date: str) -> str:
@@ -462,20 +499,36 @@ def has_approved_wfh_today(employee: str | None = None) -> bool:
 	if frappe.db.get_value("Employee", employee, "custom_allow_portal_checkin"):
 		return True
 
-	today = nowdate()
-	return bool(
-		frappe.db.exists(
-			"Attendance Request",
-			{
-				"employee": employee,
-				"reason": "Work From Home",
-				"status": "Approved",
-				"docstatus": 1,
-				"from_date": ["<=", today],
-				"to_date": [">=", today],
-			},
+	def covered(day) -> bool:
+		return bool(
+			frappe.db.exists(
+				"Attendance Request",
+				{
+					"employee": employee,
+					"reason": "Work From Home",
+					"status": "Approved",
+					"docstatus": 1,
+					"from_date": ["<=", day],
+					"to_date": [">=", day],
+				},
+			)
 		)
+
+	if covered(nowdate()):
+		return True
+
+	# Overnight shift: after midnight the open session (check-in within the last
+	# 18h, not yet checked out) still belongs to the previous day's WFH request.
+	now = now_datetime()
+	last = frappe.db.get_value(
+		"Employee Checkin",
+		{"employee": employee, "time": ["between", [now - timedelta(hours=18), now]]},
+		["log_type", "time"],
+		order_by="time desc",
 	)
+	if last and last[0] == "IN":
+		return covered(get_datetime(last[1]).date())
+	return False
 
 
 def _can_decide(doc) -> bool:
@@ -514,6 +567,33 @@ def set_wfh_decision(name: str, decision: str) -> str:
 
 
 @frappe.whitelist()
+def bulk_wfh_decision(names: str, decision: str) -> dict:
+	"""Approve or reject several WFH / On Duty Attendance Requests at once.
+
+	Each request is decided independently, with the same rules and approver
+	permission checks as set_wfh_decision. One failure (not an approver, already
+	decided, etc.) is recorded and skipped rather than aborting the whole batch,
+	and each success is committed so a later failure cannot undo it. Returns
+	{"done": [names], "failed": [{"name", "error"}]} so the UI can report
+	partial results.
+	"""
+	name_list = frappe.parse_json(names) if isinstance(names, str) else names
+	if not isinstance(name_list, (list, tuple)):
+		frappe.throw(_("Invalid request list"))
+
+	done, failed = [], []
+	for name in name_list:
+		try:
+			set_wfh_decision(name, decision)
+			frappe.db.commit()  # noqa: keep each decision independent of later failures
+			done.append(name)
+		except Exception as e:
+			frappe.db.rollback()
+			failed.append({"name": name, "error": str(e)})
+	return {"done": done, "failed": failed}
+
+
+@frappe.whitelist()
 def cancel_wfh_request(name: str) -> str:
 	"""The requesting employee cancels their own still-Pending request --
 	before any decision, there's nothing submitted yet to run the doctype's
@@ -527,3 +607,48 @@ def cancel_wfh_request(name: str) -> str:
 
 	doc.db_set("status", "Cancelled")
 	return doc.status
+
+
+def reconcile_requested_attendance(window_days: int = 3):
+	"""Mark Work From Home / On Duty attendance for approved requests once the
+	employee has actually checked in.
+
+	WFH/On Duty requests are usually approved before the day, when no check-in
+	exists yet, so ``on_submit`` marks nothing (see ``should_mark_attendance``).
+	This daily job revisits recently-covered dates and marks the day once a
+	check-in has landed. Idempotent (an already-marked day is left unchanged),
+	and it excludes today because the day is not over yet.
+	"""
+	today = getdate()
+	start = add_days(today, -window_days)
+	end = add_days(today, -1)
+
+	requests = frappe.get_all(
+		"Attendance Request",
+		filters={
+			"docstatus": 1,
+			"reason": ["in", ["Work From Home", "On Duty"]],
+			"from_date": ["<=", end],
+			"to_date": [">=", start],
+		},
+		pluck="name",
+	)
+	for name in requests:
+		# Isolate each request: a failure on one must not abort the whole daily
+		# run (every later request would otherwise be skipped until tomorrow).
+		try:
+			ar = frappe.get_doc("Attendance Request", name)
+			day = max(getdate(ar.from_date), start)
+			last = min(getdate(ar.to_date), end)
+			while day <= last:
+				date_str = str(day)
+				if ar.should_mark_attendance(date_str):
+					ar.create_or_update_attendance(date_str)
+				day = add_days(day, 1)
+			frappe.db.commit()  # noqa: keep each request independent of later failures
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				title="reconcile_requested_attendance failed",
+				message=f"Attendance Request {name}: {frappe.get_traceback()}",
+			)

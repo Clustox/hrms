@@ -5,11 +5,12 @@ from frappe import _
 from frappe.model import get_permitted_fields
 from frappe.model.workflow import get_workflow_name
 from frappe.query_builder import Order
-from frappe.utils import add_days, cint, date_diff, getdate, strip_html
+from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, now_datetime, strip_html
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
 from hrms.hr.utils import get_checkin_location_labels
+from hrms.overnight_attendance import SESSION_MAX_HOURS
 
 SUPPORTED_FIELD_TYPES = [
 	"Link",
@@ -263,6 +264,7 @@ def _get_employee_attendance_timesheet(employee: str, from_date: str, to_date: s
 		status = status_by_date.get(date_str)
 		if not status and date_str in leave_dates:
 			status = "On Leave"
+		status = _missing_punch_status(day, status)
 		rows.append(
 			{
 				"attendance_date": date_str,
@@ -278,6 +280,18 @@ def _get_employee_attendance_timesheet(employee: str, from_date: str, to_date: s
 		)
 
 	return sorted(rows, key=lambda r: str(r["attendance_date"]), reverse=True)
+
+
+def _missing_punch_status(day: dict, status: str | None) -> str | None:
+	"""A day with a check-in but no check-out is not Absent. While the session (18h from
+	the shift start) is still open it is "Checked In"; after that it is a "Missing Punch".
+	Only an Absent / no-status day is relabelled; Present, Half Day, leave etc. are kept."""
+	if not day.get("in_time") or day.get("out_time") or status not in (None, "Absent"):
+		return status
+	anchor = get_datetime(day.get("shift_start") or day["in_time"])
+	if (now_datetime() - anchor).total_seconds() <= SESSION_MAX_HOURS * 3600:
+		return "Checked In"
+	return "Missing Punch"
 
 
 def _get_approved_leave_dates(employee: str, from_date: str, to_date: str) -> set[str]:
@@ -387,21 +401,40 @@ def _working_days(employee: str, from_date, to_date) -> int:
 	return weekdays
 
 
+# A punch within this many hours of the session's SHIFT START (falling back to
+# the first punch when the log has no shift) belongs to that session, so an
+# overnight shift's post-midnight check-out is linked to the previous day's
+# check-in. A later punch starts a new session, so an incomplete session is
+# auto-reset and can't block the next check-in.
+
+
+def _session_date(sessions: dict, emp, when, shift_start=None):
+	"""Return the attendance date (ISO str) a punch belongs to for `emp`.
+	`sessions` is {emp: session anchor datetime}; feed punches in ascending time
+	order per employee. The anchor is the shift start of the session's first punch
+	(or that punch's time if it has no shift)."""
+	anchor = sessions.get(emp)
+	if anchor is None or (when - anchor).total_seconds() > SESSION_MAX_HOURS * 3600:
+		sessions[emp] = anchor = shift_start or when
+	return getdate(anchor).isoformat()
+
+
 def _pair_checkins_by_employee_day(checkins: list[dict]) -> dict:
 	"""Group check-ins (sorted by employee, then time) into per-employee, per-day
-	rows: pair each IN with the next OUT (overnight aware), capping a single span
-	at TIMESHEET_MAX_SHIFT_HOURS so a missed punch doesn't glue an IN to a far OUT.
-	Returns {employee: [ {attendance_date, in_time, out_time, working_hours,
-	shift_start, shift_end}, ... ]}."""
+	rows: the FIRST punch of a day is the check-in and the LAST is the check-out
+	(hours = last - first); in-between punches and the device IN/OUT flag are
+	ignored. Returns {employee: [ {attendance_date, in_time, out_time,
+	working_hours, shift_start, shift_end}, ... ]}."""
 	by_key = {}
-	pending = {}  # employee -> open IN log
+	sessions = {}
 
-	def row_for(emp, when):
-		key = (emp, getdate(when).isoformat())
+	def row_for(emp, when, shift_start=None):
+		date_str = _session_date(sessions, emp, when, shift_start)
+		key = (emp, date_str)
 		return by_key.setdefault(
 			key,
 			{
-				"attendance_date": getdate(when).isoformat(),
+				"attendance_date": date_str,
 				"in_time": None,
 				"out_time": None,
 				"working_hours": None,
@@ -410,29 +443,30 @@ def _pair_checkins_by_employee_day(checkins: list[dict]) -> dict:
 			},
 		)
 
-	for log in checkins:
+	for log in checkins:  # sorted by employee, then time asc
 		emp = log["employee"]
-		if log["log_type"] == "IN":
-			pending[emp] = log
-			row = row_for(emp, log["time"])
-			if row["in_time"] is None:
-				row["in_time"] = log["time"]
-				row["shift_start"] = log.get("shift_start")
-				row["shift_end"] = log.get("shift_end")
-		elif log["log_type"] == "OUT":
-			open_in = pending.pop(emp, None)
-			hours = (log["time"] - open_in["time"]).total_seconds() / 3600 if open_in else None
-			if hours is not None and 0 <= hours <= TIMESHEET_MAX_SHIFT_HOURS:
-				row = row_for(open_in["employee"], open_in["time"])
-				row["out_time"] = log["time"]
-				row["working_hours"] = round((row["working_hours"] or 0) + hours, 2)
-			else:
-				row_for(emp, log["time"])["out_time"] = log["time"]
+		row = row_for(emp, log["time"], log.get("shift_start"))
+		if row["in_time"] is None:
+			row["in_time"] = log["time"]
+			row["shift_start"] = log.get("shift_start")
+			row["shift_end"] = log.get("shift_end")
+		elif log["time"] > row["in_time"]:
+			# later punch = running check-out (last one wins); hours = last - first
+			row["out_time"] = log["time"]
+			row["shift_end"] = log.get("shift_end")
+			row["working_hours"] = round((log["time"] - row["in_time"]).total_seconds() / 3600, 2)
 
 	out = {}
 	for (emp, _date), row in by_key.items():
 		out.setdefault(emp, []).append(row)
 	return out
+
+
+def _clip_days_to_range(days_by_emp: dict, from_date, to_date) -> dict:
+	lo, hi = str(from_date), str(to_date)
+	return {
+		emp: [r for r in rows if lo <= r["attendance_date"] <= hi] for emp, rows in days_by_emp.items()
+	}
 
 
 @frappe.whitelist()
@@ -478,11 +512,14 @@ def get_timesheet_overview(
 
 	checkins = frappe.get_all(
 		"Employee Checkin",
-		filters={"employee": ["in", emp_ids], "time": ["between", [from_date, f"{to_date} 23:59:59"]]},
+		filters={
+			"employee": ["in", emp_ids],
+			"time": ["between", [add_days(from_date, -1), f"{add_days(to_date, 1)} 23:59:59"]],
+		},
 		fields=["employee", "log_type", "time", "shift_start", "shift_end"],
 		order_by="employee asc, time asc",
 	)
-	days_by_emp = _pair_checkins_by_employee_day(checkins)
+	days_by_emp = _clip_days_to_range(_pair_checkins_by_employee_day(checkins), from_date, to_date)
 
 	# Approved leave days overlapping the range, per employee.
 	leave_days = {}
@@ -562,7 +599,11 @@ def get_employee_checkin_history(from_date: str, to_date: str) -> list[dict]:
 def _group_checkins_by_day(employee: str, from_date: str, to_date: str) -> list[dict]:
 	logs = frappe.get_all(
 		"Employee Checkin",
-		filters={"employee": employee, "time": ["between", [from_date, f"{to_date} 23:59:59"]]},
+		# pad by a day each side so a session spilling over midnight is grouped whole
+		filters={
+			"employee": employee,
+			"time": ["between", [add_days(from_date, -1), f"{add_days(to_date, 1)} 23:59:59"]],
+		},
 		fields=["log_type", "time", "shift", "shift_start", "shift_end", "latitude", "longitude", "device_id"],
 		order_by="time asc",
 	)
@@ -587,20 +628,17 @@ def _group_checkins_by_day(employee: str, from_date: str, to_date: str) -> list[
 			},
 		)
 
-	# Pair each IN with the NEXT OUT chronologically (across days) rather than a
-	# day's first-IN with its own last-OUT: an overnight shift (6pm -> 3am next
-	# day) then reads as one positive span on the day it started, instead of the
-	# negative you'd get from pairing a day's 6pm IN with an earlier 3am OUT that
-	# actually closes the previous night's shift.
-	#
-	# But real data is full of missed punches, so guard against a stray IN
-	# matching an OUT days/weeks later: any span longer than a plausible shift is
-	# a missed check-out, not hours -- the IN is left as check-in-only and the OUT
-	# is recorded on its own day. A new IN also supersedes an earlier unclosed one.
-	MAX_SHIFT_HOURS = 16
-
-	def _record_in(log):
-		row = _row(getdate(log.time).isoformat())
+	# Per HR policy: the FIRST punch of the day is the check-in and the LAST punch
+	# is the check-out; any punches in between are extra check-ins that don't move
+	# the summary. Hours = last - first. The device's IN/OUT flag is deliberately
+	# IGNORED -- it is unreliable (a re-check-in was being read as a check-out, so
+	# a real end-of-day punch was dropped). A single punch leaves check-out empty.
+	# Overnight shifts: punches within SESSION_MAX_HOURS of the first punch belong to
+	# that session, so a post-midnight check-out stays with the previous day.
+	days = {}
+	sessions = {}
+	for log in logs:  # ordered by time asc
+		row = _row(_session_date(sessions, "me", log.time, log.shift_start))
 		if row["in_time"] is None:
 			row["in_time"] = log.time
 			row["shift"] = log.shift
@@ -608,36 +646,16 @@ def _group_checkins_by_day(employee: str, from_date: str, to_date: str) -> list[
 			row["in_latitude"] = log.latitude
 			row["in_longitude"] = log.longitude
 			row["in_device_id"] = log.device_id
+		elif log.time > row["in_time"]:
+			# a later punch is the running check-out (last one wins)
+			row["out_time"] = log.time
+			row["shift_end"] = log.shift_end
+			row["out_latitude"] = log.latitude
+			row["out_longitude"] = log.longitude
+			row["out_device_id"] = log.device_id
+			row["working_hours"] = round((log.time - row["in_time"]).total_seconds() / 3600, 2)
 
-	days = {}
-	pending_in = None  # an open IN awaiting its OUT
-	for log in logs:
-		if log.log_type == "IN":
-			pending_in = log  # supersedes any earlier unclosed IN
-			_record_in(log)
-		elif log.log_type == "OUT":
-			hours = None
-			if pending_in is not None:
-				hours = (log.time - pending_in.time).total_seconds() / 3600
-			if hours is not None and 0 <= hours <= MAX_SHIFT_HOURS:
-				row = _row(getdate(pending_in.time).isoformat())
-				row["out_time"] = log.time
-				row["shift_end"] = log.shift_end
-				row["out_latitude"] = log.latitude
-				row["out_longitude"] = log.longitude
-				row["out_device_id"] = log.device_id
-				row["working_hours"] = round((row["working_hours"] or 0) + hours, 2)
-			else:
-				# no open IN, or the span is implausibly long (missed punch):
-				# record the OUT on its own day, unpaired.
-				out_row = _row(getdate(log.time).isoformat())
-				out_row["out_time"] = log.time
-				out_row["out_latitude"] = log.latitude
-				out_row["out_longitude"] = log.longitude
-				out_row["out_device_id"] = log.device_id
-			pending_in = None
-
-	rows = list(days.values())
+	rows = [r for r in days.values() if str(from_date) <= r["attendance_date"] <= str(to_date)]
 	rows.sort(key=lambda r: r["attendance_date"], reverse=True)
 	return rows
 
@@ -728,6 +746,44 @@ def get_attendance_requests(
 			application["workflow_state_field"] = workflow_state_field
 
 	return attendance_requests
+
+
+@frappe.whitelist()
+def get_expense_requests(
+	employee: str,
+	approver_id: str | None = None,
+	for_approval: bool = False,
+	limit: int | None = None,
+) -> list[dict]:
+	filters = get_filters("Expense Request", employee, approver_id, for_approval)
+	fields = [
+		"name",
+		"employee",
+		"employee_name",
+		"expense_type",
+		"amount",
+		"currency",
+		"reason",
+		"docstatus",
+		"creation",
+	]
+
+	if workflow_state_field := get_workflow_state_field("Expense Request"):
+		fields.append(workflow_state_field)
+
+	expense_requests = frappe.get_list(
+		"Expense Request",
+		fields=fields,
+		filters=filters,
+		order_by="creation desc",
+		limit=limit,
+	)
+
+	if workflow_state_field:
+		for request in expense_requests:
+			request["workflow_state_field"] = workflow_state_field
+
+	return expense_requests
 
 
 def get_filters(

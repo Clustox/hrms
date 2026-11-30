@@ -46,9 +46,11 @@ const isLocating = ref(false)
 // A forgotten check-out shouldn't keep offering "Check Out" indefinitely: a
 // check-in older than this is treated as a MISSED check-out, so the dashboard
 // stops offering the check-out and lets the employee check in for the new day.
+// 18h (HR policy): an incomplete session auto-resets after 18 hours so the
+// previous day's missing check-out never blocks a new check-in.
 // `checkinClock` ticks every minute so the switch also happens on a page left
-// open across the 24h boundary, not only on reload.
-const STALE_CHECKIN_HOURS = 24
+// open across the 18h boundary, not only on reload.
+const STALE_CHECKIN_HOURS = 18
 const checkinClock = ref(Date.now())
 
 let initialized = false
@@ -97,7 +99,7 @@ function initCheckin({ socket, employee: emp, dayjs: dj, translate }) {
 	scope.run(() => {
 		checkins = createListResource({
 			doctype: DOCTYPE,
-			fields: ["name", "employee", "employee_name", "log_type", "time", "device_id"],
+			fields: ["name", "employee", "employee_name", "log_type", "time", "shift_start", "device_id"],
 			filters: {
 				employee: employee.data.name,
 			},
@@ -113,14 +115,15 @@ function initCheckin({ socket, employee: emp, dayjs: dj, translate }) {
 			return lastLog?.value?.log_type === "IN" ? "check-in" : "check-out"
 		})
 
-		// Currently checked in = last log is an IN still within the 24h window.
+		// Currently checked in = last log is an IN still within the 18h window.
 		// An older IN is a forgotten check-out, so treat the employee as checked
 		// out (missed check-out) -- they can start the new day's check-in.
 		isCheckedIn = computed(() => {
 			const log = lastLog?.value
 			if (log?.log_type !== "IN" || !log?.time) return false
 			void checkinClock.value // reactive tick so this re-evaluates over time
-			return dayjs().diff(dayjs(log.time), "hour") < STALE_CHECKIN_HOURS
+			// 18h counts from the shift start (falls back to the punch time)
+			return dayjs().diff(dayjs(log.shift_start || log.time), "hour") < STALE_CHECKIN_HOURS
 		})
 
 		nextAction = computed(() => {
@@ -168,10 +171,16 @@ const fetchLocation = () => {
 	}
 }
 
+// Location is only collected when tracking is on AND the employee is not
+// working from home (WFH check-ins need no location).
+const needsLocation = computed(
+	() => Boolean(settings.data?.allow_geolocation_tracking) && !hasApprovedWfh.data
+)
+
 const handleEmployeeCheckin = () => {
 	checkinTimestamp.value = dayjs().format("YYYY-MM-DD HH:mm:ss")
 
-	if (settings.data?.allow_geolocation_tracking) {
+	if (needsLocation.value) {
 		// Reset before fetching, not after -- otherwise a previous check-in's
 		// coordinates (or a previous failed fetch's 0,0) would make this new
 		// one look "ready" for the instant between opening the modal and
@@ -187,7 +196,7 @@ const handleEmployeeCheckin = () => {
 // used to keep the Confirm button disabled so a click can't submit a
 // checkin with no real coordinates.
 const locationNotReady = computed(
-	() => Boolean(settings.data?.allow_geolocation_tracking) && (isLocating.value || (!latitude.value && !longitude.value))
+	() => needsLocation.value && (isLocating.value || (!latitude.value && !longitude.value))
 )
 
 /**
@@ -257,6 +266,7 @@ export function useCheckin() {
 		locationStatus,
 		hasApprovedWfh,
 		isLocating,
+		needsLocation,
 		locationNotReady,
 		fetchLocation,
 		handleEmployeeCheckin,
