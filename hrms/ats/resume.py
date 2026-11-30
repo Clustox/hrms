@@ -18,7 +18,12 @@ WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def extract_text(content: bytes | str, filename: str) -> str:
-	"""Text of a resume file, or an empty string when the type is unsupported or unreadable."""
+	"""Text of a resume file on one line, for searching; empty when the type is unsupported or unreadable."""
+	return re.sub(r"\s+", " ", extract_raw_text(content, filename)).strip()[:MAX_TEXT_CHARS]
+
+
+def extract_raw_text(content: bytes | str, filename: str) -> str:
+	"""Text of a resume file with its line breaks, for reading the profile out of it."""
 	if isinstance(content, str):  # File.get_content() gives text for text files, bytes for the rest
 		content = content.encode("utf-8")
 	if not content or len(content) > MAX_FILE_BYTES:
@@ -33,14 +38,14 @@ def extract_text(content: bytes | str, filename: str) -> str:
 	except Exception:
 		frappe.log_error(title=f"Resume text could not be read ({filename})")
 		return ""
-	return re.sub(r"\s+", " ", text).strip()[:MAX_TEXT_CHARS]
+	return text
 
 
 def _pdf_text(content: bytes) -> str:
 	from pypdf import PdfReader
 
 	reader = PdfReader(io.BytesIO(content))
-	return " ".join((page.extract_text() or "") for page in reader.pages)
+	return "\n".join((page.extract_text() or "") for page in reader.pages)
 
 
 def _docx_text(content: bytes) -> str:
@@ -49,7 +54,7 @@ def _docx_text(content: bytes) -> str:
 	paragraphs = []
 	for paragraph in root.iter(f"{WORD_NS}p"):
 		paragraphs.append("".join(node.text or "" for node in paragraph.iter(f"{WORD_NS}t")))
-	return " ".join(paragraphs)
+	return "\n".join(paragraphs)
 
 
 def _plain_text(content: bytes) -> str:
@@ -69,12 +74,21 @@ def refresh_resume_text(candidate: str) -> str:
 	resume = frappe.db.get_value("Candidate", candidate, "resume")
 	text = ""
 	file = get_resume_file(resume)
+	raw = ""
 	if file:
 		try:
-			text = extract_text(file.get_content(), file.file_name)
+			raw = extract_raw_text(file.get_content(), file.file_name)
+			text = re.sub(r"\s+", " ", raw).strip()[:MAX_TEXT_CHARS]
 		except Exception:
 			frappe.log_error(title=f"Resume file could not be opened ({candidate})")
 	frappe.db.set_value("Candidate", candidate, "resume_text", text, update_modified=False)
+	if raw:
+		from hrms.ats.resume_profile import fill_profile_from_text
+
+		try:
+			fill_profile_from_text(candidate, raw)  # blanks only: what a user typed is never replaced
+		except Exception:
+			frappe.log_error(title=f"Profile could not be filled from the resume ({candidate})")
 	return text
 
 
