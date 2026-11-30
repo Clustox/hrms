@@ -17,6 +17,8 @@ frappe.ui.form.on("Job Applicant", {
 		});
 		frm.events.show_resume(frm);
 		frm.events.create_custom_buttons(frm);
+		frm.events.add_pipeline_buttons(frm);
+		frm.events.add_guest_move_button(frm);
 		frm.events.get_interview_for_dashboard(frm);
 
 		if (!frm.toolbar.page.wrapper.find(".prev-doc").length) {
@@ -94,6 +96,96 @@ frappe.ui.form.on("Job Applicant", {
 				});
 			}
 		}
+	},
+
+	add_guest_move_button: function (frm) {
+		// ATS: a guest whose access allows it can move the candidate to another stage
+		if (frm.is_new() || frappe.user.has_role(["System Manager", "HR Manager", "HR User", "ATS Recruiter"])) return;
+
+		frappe.xcall("hrms.ats.guest_access.get_move_options", { job_applicant: frm.doc.name }).then((stages) => {
+			if (!stages || !stages.length) return;
+			frm.add_custom_button(__("Move to Stage"), () => {
+				frappe.prompt(
+					{ label: __("Stage"), fieldname: "stage", fieldtype: "Select", options: stages, reqd: 1 },
+					(values) => {
+						frappe
+							.xcall("hrms.ats.guest_access.move_stage", { job_applicant: frm.doc.name, stage: values.stage })
+							.then(() => frm.reload_doc());
+					},
+					__("Move Candidate"),
+					__("Move"),
+				);
+			});
+		});
+	},
+
+	add_pipeline_buttons: function (frm) {
+		// ATS: drop a candidate with a reason, or bring a dropped candidate back
+		if (frm.is_new() || !frm.doc.pipeline_stage) return;
+
+		if (frm.doc.email_id) {
+			frm.add_custom_button(
+				__("Send Email"),
+				() => {
+					frappe.prompt(
+						{
+							label: __("Template"),
+							fieldname: "template",
+							fieldtype: "Link",
+							options: "Email Template",
+							reqd: 1,
+						},
+						(values) => {
+							frappe
+								.xcall("hrms.ats.mail.send_template_email", {
+									job_applicant: frm.doc.name,
+									template: values.template,
+								})
+								.then(() => {
+									frappe.show_alert({ message: __("Email queued"), indicator: "green" });
+									frm.reload_doc();
+								});
+						},
+						__("Send Email to Candidate"),
+						__("Send"),
+					);
+				},
+				__("Pipeline"),
+			);
+		}
+
+		if (frm.doc.is_dropped) {
+			frm.add_custom_button(
+				__("Restore Candidate"),
+				() => {
+					frappe.xcall("hrms.ats.pipeline.restore_applicant", { job_applicant: frm.doc.name }).then(() => frm.reload_doc());
+				},
+				__("Pipeline"),
+			);
+			return;
+		}
+
+		if (frm.doc.status === "Hold") {
+			frm.add_custom_button(
+				__("Move Back"),
+				() =>
+					frappe
+						.xcall("hrms.ats.pipeline.move_back_from_hold", { job_applicant: frm.doc.name })
+						.then(() => frm.reload_doc()),
+				__("Pipeline"),
+			);
+		}
+
+		frm.add_custom_button(
+			__("Drop"),
+			() => hrms.ats.show_drop_dialog(frm.doc.name, () => frm.reload_doc()),
+			__("Pipeline"),
+		);
+		frm.add_custom_button(
+			__("Remove"),
+			() => hrms.ats.confirm_remove(frm.doc.name, () => frappe.set_route("List", "Job Applicant")),
+			__("Pipeline"),
+		);
 	},
 
 	get_interview_for_dashboard: function (frm) {
