@@ -1076,5 +1076,10 @@
   "Admin User": [
    "read"
   ]
- }
+ },
+ "People Hub Settings": {"HR Manager": ["read", "write", "create", "delete"], "HR User": ["read", "write", "create", "delete"], "Employee": ["read"], "Employee Self Service": ["read"]},
+ "People Hub Policy": {"HR Manager": ["read", "write", "create", "delete"], "HR User": ["read", "write", "create", "delete"], "Employee": ["read"], "Employee Self Service": ["read"]},
+ "People Hub Process": {"HR Manager": ["read", "write", "create", "delete"], "HR User": ["read", "write", "create", "delete"], "Employee": ["read"], "Employee Self Service": ["read"]},
+ "People Hub Contact": {"HR Manager": ["read", "write", "create", "delete"], "HR User": ["read", "write", "create", "delete"], "Employee": ["read"], "Employee Self Service": ["read"]},
+ "People Hub Photo": {"HR Manager": ["read", "write", "create", "delete"], "HR User": ["read", "write", "create", "delete"], "Employee": ["read"], "Employee Self Service": ["read"]}
 }
