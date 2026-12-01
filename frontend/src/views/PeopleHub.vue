@@ -77,6 +77,56 @@
 						</div>
 						<p v-else class="text-sm text-gray-400">{{ __("No policies yet.") }}</p>
 					</section>
+
+					<!-- Processes -->
+					<section v-show="!query || filteredProcesses.length">
+						<h2 class="mb-3 text-lg font-semibold text-gray-900">{{ __("Processes") }}</h2>
+						<div v-if="filteredProcesses.length" class="flex flex-col gap-2">
+							<div
+								v-for="pr in filteredProcesses"
+								:key="pr.name"
+								class="overflow-hidden rounded-xl border border-gray-200 bg-white"
+							>
+								<button
+									class="flex w-full items-center justify-between gap-3 p-4 text-left"
+									@click="toggleProcess(pr.name)"
+								>
+									<span class="flex flex-wrap items-center gap-2">
+										<span class="break-words font-medium text-gray-900">{{ pr.title }}</span>
+										<span
+											v-if="pr.category"
+											class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600"
+										>
+											{{ pr.category }}
+										</span>
+									</span>
+									<FeatherIcon
+										:name="openProcess === pr.name ? 'chevron-up' : 'chevron-down'"
+										class="h-4 w-4 shrink-0 text-gray-400"
+									/>
+								</button>
+								<div v-show="openProcess === pr.name" class="border-t border-gray-100 p-4">
+									<div
+										class="prose prose-sm max-w-none break-words text-gray-700"
+										v-html="pr.body"
+									></div>
+									<div v-if="pr.related_links?.length" class="mt-3 flex flex-wrap gap-2">
+										<a
+											v-for="(l, i) in pr.related_links"
+											:key="i"
+											:href="l.url"
+											:target="isExternal(l.url) ? '_blank' : '_self'"
+											rel="noopener"
+											class="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white"
+										>
+											{{ l.label }}
+										</a>
+									</div>
+								</div>
+							</div>
+						</div>
+						<p v-else class="text-sm text-gray-400">{{ __("No processes yet.") }}</p>
+					</section>
 				</template>
 			</div>
 		</template>
@@ -108,6 +158,16 @@ const matches = (haystacks) => {
 const filteredPolicies = computed(() =>
 	policies.value.filter((p) => matches([p.title, p.category, p.summary]))
 )
+
+// --- Processes (one search spans policies + processes) ---
+const processes = computed(() => peopleHub.data?.processes || [])
+const stripHtml = (html) => (html || "").replace(/<[^>]*>/g, " ")
+const filteredProcesses = computed(() =>
+	processes.value.filter((pr) => matches([pr.title, pr.category, pr.summary, stripHtml(pr.body)]))
+)
+const openProcess = ref("")
+const toggleProcess = (name) => (openProcess.value = openProcess.value === name ? "" : name)
+const isExternal = (url) => /^https?:\/\//i.test(url || "")
 
 // --- Private file view / download (credentialed fetch -> blob) ---
 // A bare <a href="/private/files/..."> can 403 or open outside the installed
