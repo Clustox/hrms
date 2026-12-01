@@ -128,6 +128,14 @@
 						<p v-else class="text-sm text-gray-400">{{ __("No processes yet.") }}</p>
 					</section>
 
+					<!-- No search results -->
+					<div
+						v-if="query && !filteredPolicies.length && !filteredProcesses.length"
+						class="py-10 text-center text-sm text-gray-400"
+					>
+						{{ __("No policies or processes match your search.") }}
+					</div>
+
 					<!-- Points of Contact (hidden while searching policies/processes) -->
 					<section v-if="!query && contactGroups.length">
 						<h2 class="mb-3 text-lg font-semibold text-gray-900">
@@ -295,11 +303,16 @@ async function fetchBlobUrl(url) {
 }
 async function viewFile(url) {
 	busy.value = url
+	// Open the tab synchronously, inside the click's user-activation, so it is
+	// not popup-blocked once the (async) fetch resolves; navigate it afterwards.
+	const win = window.open("", "_blank")
 	try {
 		const objectUrl = await fetchBlobUrl(url)
-		window.open(objectUrl, "_blank")
+		if (win) win.location = objectUrl
+		else window.open(objectUrl, "_blank")
 		setTimeout(() => URL.revokeObjectURL(objectUrl), 60000)
 	} catch (e) {
+		if (win) win.close()
 		toast({ title: __("Couldn't open the document"), icon: "alert-circle", iconClasses: "text-red-500" })
 	} finally {
 		busy.value = ""
