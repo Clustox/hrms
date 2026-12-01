@@ -24,3 +24,47 @@ class TestPeopleHubModel(FrappeTestCase):
 				fields=["write"])
 			got = perms[0].write if perms else 0
 			self.assertEqual(int(got or 0), can, f"{role} write on Policy")
+
+
+def _seed_hub():
+	"""Create one published + one unpublished of each content type + settings."""
+	for dt in CONTENT_DOCTYPES:
+		frappe.db.delete(dt)
+	frappe.db.delete("People Hub Process Link")
+	s = frappe.get_single("People Hub Settings")
+	s.tagline, s.subtitle = "Welcome", "Your HR home"
+	s.save(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Policy", "title": "Published Policy", "category": "HR",
+		"document": "/private/files/leave-policy.pdf", "published": 1, "sort_order": 1}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Policy", "title": "Draft Policy",
+		"document": "/private/files/draft.pdf", "published": 0}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Process", "title": "Apply for leave", "body": "<p>Open the Leaves tab</p>",
+		"published": 1, "related_links": [{"label": "Apply leave", "url": "/hrms/leaves"}]}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Process", "title": "Draft Process", "body": "<p>x</p>",
+		"published": 0}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Contact", "department": "HR", "person_name": "Ayesha",
+		"role": "HR Business Partner", "email": "ayesha@clustox.com", "published": 1}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Photo", "image": "/private/files/eid.jpg", "event": "Eid 2026",
+		"published": 1}).insert(ignore_permissions=True)
+
+
+class TestGetHub(FrappeTestCase):
+	def setUp(self):
+		_seed_hub()
+
+	def test_returns_only_published_and_shapes_payload(self):
+		from hrms.people_hub.api import get_hub
+		hub = get_hub()
+		self.assertEqual(hub["settings"]["tagline"], "Welcome")
+		titles = [p["title"] for p in hub["policies"]]
+		self.assertIn("Published Policy", titles)
+		self.assertNotIn("Draft Policy", titles)
+		process_titles = [p["title"] for p in hub["processes"]]
+		self.assertIn("Apply for leave", process_titles)
+		self.assertNotIn("Draft Process", process_titles)
+		apply = next(p for p in hub["processes"] if p["title"] == "Apply for leave")
+		self.assertEqual(apply["related_links"][0]["label"], "Apply leave")
+		self.assertEqual(apply["related_links"][0]["url"], "/hrms/leaves")
+		self.assertEqual(hub["contacts"][0]["person_name"], "Ayesha")
+		self.assertEqual(hub["photos"][0]["event"], "Eid 2026")
+		self.assertEqual(hub["policies"][0]["document"], "/private/files/leave-policy.pdf")
