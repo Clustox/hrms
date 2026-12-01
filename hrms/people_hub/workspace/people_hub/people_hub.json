@@ -1,0 +1,92 @@
+{
+ "app": "hrms",
+ "charts": [],
+ "content": "[{\"id\":\"phHdr\",\"type\":\"header\",\"data\":{\"text\":\"<h4>People Hub</h4>\",\"col\":12}},{\"id\":\"phCard\",\"type\":\"card\",\"data\":{\"card_name\":\"Content\",\"col\":4}}]",
+ "creation": "2026-12-01 00:00:00",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "users",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "People Hub",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Content",
+   "link_count": 5,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Banner / Settings",
+   "link_count": 0,
+   "link_to": "People Hub Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Policies",
+   "link_count": 0,
+   "link_to": "People Hub Policy",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Processes",
+   "link_count": 0,
+   "link_to": "People Hub Process",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Points of Contact",
+   "link_count": 0,
+   "link_to": "People Hub Contact",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Culture Photos",
+   "link_count": 0,
+   "link_to": "People Hub Photo",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-01 00:00:00",
+ "modified_by": "Administrator",
+ "module": "People Hub",
+ "name": "People Hub",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [
+  {"role": "HR Manager"},
+  {"role": "HR User"},
+  {"role": "System Manager"}
+ ],
+ "sequence_id": 20.0,
+ "shortcuts": [],
+ "title": "People Hub"
+}
