@@ -51,6 +51,28 @@ def _seed_hub():
 		"published": 1}).insert(ignore_permissions=True)
 
 
+class TestGetHubPermissions(FrappeTestCase):
+	def setUp(self):
+		_seed_hub()
+
+	def test_user_without_read_role_gets_no_content(self):
+		from hrms.people_hub.api import get_hub
+
+		email = "ph-norole@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "NoRole",
+				"send_welcome_email": 0, "user_type": "System User"}).insert(ignore_permissions=True)
+		frappe.set_user(email)
+		try:
+			hub = get_hub()
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(hub["policies"], [], "a user without read must see no policies")
+		self.assertEqual(hub["contacts"], [], "a user without read must see no contacts (PII)")
+		self.assertEqual(hub["processes"], [])
+		self.assertEqual(hub["photos"], [])
+
+
 class TestPolicyValidation(FrappeTestCase):
 	def test_policy_rejects_non_pdf(self):
 		doc = frappe.get_doc({"doctype": "People Hub Policy", "title": "Not a PDF",
