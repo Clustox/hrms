@@ -127,7 +127,88 @@
 						</div>
 						<p v-else class="text-sm text-gray-400">{{ __("No processes yet.") }}</p>
 					</section>
+
+					<!-- Points of Contact (hidden while searching policies/processes) -->
+					<section v-if="!query && contactGroups.length">
+						<h2 class="mb-3 text-lg font-semibold text-gray-900">
+							{{ __("Points of Contact") }}
+						</h2>
+						<div class="flex flex-col gap-5">
+							<div v-for="g in contactGroups" :key="g.department">
+								<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+									{{ g.department }}
+								</h3>
+								<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+									<div
+										v-for="c in g.people"
+										:key="c.name"
+										class="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3"
+									>
+										<img
+											v-if="c.photo"
+											:src="c.photo"
+											alt=""
+											class="h-11 w-11 shrink-0 rounded-full object-cover"
+										/>
+										<div
+											v-else
+											class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm font-medium text-gray-500"
+										>
+											{{ initials(c.person_name) }}
+										</div>
+										<div class="min-w-0">
+											<div class="truncate font-medium text-gray-900">{{ c.person_name }}</div>
+											<div class="truncate text-xs text-gray-500">{{ c.role }}</div>
+											<div class="mt-0.5 flex flex-col gap-0.5 text-xs">
+												<a v-if="c.email" :href="`mailto:${c.email}`" class="truncate text-blue-600">
+													{{ c.email }}
+												</a>
+												<a v-if="c.phone" :href="`tel:${c.phone}`" class="text-gray-600">
+													{{ c.phone }}
+												</a>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</section>
+
+					<!-- Culture gallery -->
+					<section v-if="!query && photoGroups.length">
+						<h2 class="mb-3 text-lg font-semibold text-gray-900">{{ __("Culture") }}</h2>
+						<div class="flex flex-col gap-5">
+							<div v-for="g in photoGroups" :key="g.event">
+								<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+									{{ g.event }}
+								</h3>
+								<div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
+									<button
+										v-for="ph in g.items"
+										:key="ph.name"
+										class="aspect-square overflow-hidden rounded-lg bg-gray-100"
+										@click="lightbox = ph.image"
+									>
+										<img
+											:src="ph.image"
+											:alt="ph.caption || ''"
+											class="h-full w-full object-cover"
+										/>
+									</button>
+								</div>
+							</div>
+						</div>
+					</section>
 				</template>
+			</div>
+
+			<!-- Lightbox -->
+			<div
+				v-if="lightbox"
+				class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+				@click="lightbox = ''"
+			>
+				<img :src="lightbox" alt="" class="max-h-full max-w-full rounded-lg object-contain" />
 			</div>
 		</template>
 	</BaseLayout>
@@ -168,6 +249,40 @@ const filteredProcesses = computed(() =>
 const openProcess = ref("")
 const toggleProcess = (name) => (openProcess.value = openProcess.value === name ? "" : name)
 const isExternal = (url) => /^https?:\/\//i.test(url || "")
+
+// --- Points of Contact (grouped by department, fixed order) ---
+const DEPARTMENTS = ["HR", "Admin", "Finance", "IT"]
+const contacts = computed(() => peopleHub.data?.contacts || [])
+const contactGroups = computed(() =>
+	DEPARTMENTS.map((d) => ({ department: d, people: contacts.value.filter((c) => c.department === d) })).filter(
+		(g) => g.people.length
+	)
+)
+const initials = (name) =>
+	(name || "")
+		.split(/\s+/)
+		.slice(0, 2)
+		.map((w) => w[0] || "")
+		.join("")
+		.toUpperCase()
+
+// --- Culture gallery (grouped by event, in payload order) ---
+const photos = computed(() => peopleHub.data?.photos || [])
+const photoGroups = computed(() => {
+	const groups = []
+	const byEvent = new Map()
+	for (const ph of photos.value) {
+		const key = ph.event || __("Moments")
+		if (!byEvent.has(key)) {
+			const g = { event: key, items: [] }
+			byEvent.set(key, g)
+			groups.push(g)
+		}
+		byEvent.get(key).items.push(ph)
+	}
+	return groups
+})
+const lightbox = ref("")
 
 // --- Private file view / download (credentialed fetch -> blob) ---
 // A bare <a href="/private/files/..."> can 403 or open outside the installed
