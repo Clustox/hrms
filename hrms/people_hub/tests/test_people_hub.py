@@ -1,3 +1,6 @@
+import base64
+import unittest
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -65,6 +68,37 @@ class TestPolicyValidation(FrappeTestCase):
 			"document": "/private/files/HANDBOOK.PDF"})
 		doc.insert(ignore_permissions=True)
 		self.assertTrue(doc.name)
+
+
+PNG_1X1 = base64.b64decode(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
+# Plain TestCase (not FrappeTestCase): this exercises a real physical file
+# move (public -> private), which Frappe's File.on_rollback cannot cleanly
+# reverse inside FrappeTestCase's per-test savepoint. We commit and clean up
+# ourselves instead so the move stays consistent.
+class TestPrivateFiles(unittest.TestCase):
+	def test_public_attachment_is_forced_private(self):
+		pub = frappe.get_doc({"doctype": "File", "file_name": "face.png",
+			"is_private": 0, "content": PNG_1X1}).insert(ignore_permissions=True)
+		frappe.db.commit()
+		contact = None
+		try:
+			self.assertNotIn("/private/", pub.file_url)
+			contact = frappe.get_doc({"doctype": "People Hub Contact", "department": "HR",
+				"person_name": "Zara", "role": "Recruiter", "photo": pub.file_url}).insert(ignore_permissions=True)
+			frappe.db.commit()
+			pub.reload()
+			self.assertTrue(pub.is_private, "attached file should be flipped to private")
+			contact.reload()
+			self.assertIn("/private/", contact.photo, "contact photo should point to the private URL")
+		finally:
+			if contact:
+				frappe.delete_doc("People Hub Contact", contact.name, ignore_permissions=True, force=True)
+			frappe.delete_doc("File", pub.name, ignore_permissions=True, force=True)
+			frappe.db.commit()
 
 
 class TestGetHub(FrappeTestCase):

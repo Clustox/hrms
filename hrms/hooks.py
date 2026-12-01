@@ -340,6 +340,12 @@ doc_events = {
 	"Appraisal Cycle": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Employee Onboarding": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Salary Slip": {"on_submit": "hrms.telemetry.on_milestone_submit"},
+	# Clustox People Hub: force every attached file (policy PDFs, contact photos,
+	# culture photos, banner) to be private so none is world-readable by URL.
+	"People Hub Policy": {"on_update": "hrms.people_hub.utils.make_attached_files_private"},
+	"People Hub Contact": {"on_update": "hrms.people_hub.utils.make_attached_files_private"},
+	"People Hub Photo": {"on_update": "hrms.people_hub.utils.make_attached_files_private"},
+	"People Hub Settings": {"on_update": "hrms.people_hub.utils.make_attached_files_private"},
 }
 
 # Scheduled Tasks
