@@ -1385,3 +1385,54 @@ def get_allowed_states_for_workflow(workflow: dict, user_id: str) -> list[str]:
 @frappe.whitelist()
 def get_permitted_fields_for_write(doctype: str) -> list[str]:
 	return get_permitted_fields(doctype, permission_type="write")
+
+
+# Team leave export (PWA Leaves page: a manager exports their direct reports'
+# approved leaves for a chosen month as CSV).
+def _session_employee() -> str | None:
+	return frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+
+
+def _direct_reports(manager: str) -> list[str]:
+	return frappe.get_all("Employee", filters={"reports_to": manager}, pluck="name")
+
+
+def _team_approved_leaves(manager: str, month: str) -> list[dict]:
+	"""Approved leaves of `manager`'s DIRECT reports that overlap `month` (format
+	'YYYY-MM'), ordered by employee then start date. Rows carry the fields the
+	CSV export needs."""
+	from frappe.utils import get_first_day, get_last_day
+
+	reports = _direct_reports(manager)
+	if not reports:
+		return []
+	start = get_first_day(month + "-01")
+	end = get_last_day(start)
+	return frappe.get_all(
+		"Leave Application",
+		filters={
+			"employee": ["in", reports],
+			"status": "Approved",
+			"docstatus": 1,
+			"from_date": ["<=", end],
+			"to_date": [">=", start],
+		},
+		fields=["employee_name", "leave_type", "from_date", "to_date", "total_leave_days", "description"],
+		order_by="employee_name asc, from_date asc",
+	)
+
+
+@frappe.whitelist()
+def has_subordinates() -> bool:
+	"""True if the current user is a reporting manager (has at least one direct
+	report). Used to show the Export button on the Leaves page only to managers."""
+	emp = _session_employee()
+	return bool(emp and _direct_reports(emp))
+
+
+@frappe.whitelist()
+def get_team_leaves_for_export(month: str) -> list[dict]:
+	"""The caller's direct reports' Approved leaves overlapping `month` ('YYYY-MM'),
+	as rows for the Leaves-page CSV export. Runs under the caller's permissions."""
+	emp = _session_employee()
+	return _team_approved_leaves(emp, month) if emp else []
