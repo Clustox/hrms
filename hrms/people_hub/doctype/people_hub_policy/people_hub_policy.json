@@ -1,0 +1,35 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-01 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "title_field": "title",
+ "field_order": ["title", "category", "summary", "document", "effective_date", "published", "sort_order"],
+ "fields": [
+  {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "category", "fieldtype": "Select", "label": "Category", "options": "HR\nIT\nFinance\nAdmin\nGeneral", "default": "General", "in_list_view": 1},
+  {"fieldname": "summary", "fieldtype": "Small Text", "label": "Summary"},
+  {"fieldname": "document", "fieldtype": "Attach", "label": "Document", "reqd": 1},
+  {"fieldname": "effective_date", "fieldtype": "Date", "label": "Effective Date"},
+  {"fieldname": "published", "fieldtype": "Check", "label": "Published", "default": "1", "in_list_view": 1},
+  {"fieldname": "sort_order", "fieldtype": "Int", "label": "Sort Order"}
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-01 00:00:00",
+ "modified_by": "Administrator",
+ "module": "People Hub",
+ "name": "People Hub Policy",
+ "owner": "Administrator",
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "print": 1, "email": 1, "share": 1},
+  {"role": "HR Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+  {"role": "HR User", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+  {"role": "Employee", "read": 1},
+  {"role": "Employee Self Service", "read": 1}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

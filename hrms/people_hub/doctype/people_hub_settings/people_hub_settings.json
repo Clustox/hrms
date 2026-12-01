@@ -1,0 +1,30 @@
+{
+ "actions": [],
+ "creation": "2026-12-01 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "issingle": 1,
+ "field_order": ["tagline", "subtitle", "banner_image"],
+ "fields": [
+  {"fieldname": "tagline", "fieldtype": "Small Text", "label": "Tagline"},
+  {"fieldname": "subtitle", "fieldtype": "Small Text", "label": "Subtitle"},
+  {"fieldname": "banner_image", "fieldtype": "Attach Image", "label": "Banner Image"}
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-01 00:00:00",
+ "modified_by": "Administrator",
+ "module": "People Hub",
+ "name": "People Hub Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "print": 1, "email": 1, "share": 1},
+  {"role": "HR Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+  {"role": "HR User", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+  {"role": "Employee", "read": 1},
+  {"role": "Employee Self Service", "read": 1}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
