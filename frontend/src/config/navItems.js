@@ -1,4 +1,5 @@
 import HomeIcon from "@/components/icons/HomeIcon.vue"
+import PeopleHubIcon from "@/components/icons/PeopleHubIcon.vue"
 import AttendanceIcon from "@/components/icons/AttendanceIcon.vue"
 import LeaveIcon from "@/components/icons/LeaveIcon.vue"
 import WfhIcon from "@/components/icons/WfhIcon.vue"
@@ -20,6 +21,11 @@ export function getNavItems(__) {
 			icon: HomeIcon,
 			title: __("Home"),
 			route: "/home",
+		},
+		{
+			icon: PeopleHubIcon,
+			title: __("People Hub"),
+			route: "/people-hub",
 		},
 		{
 			icon: AttendanceIcon,
