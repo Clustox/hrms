@@ -69,3 +69,17 @@ export const leaveBalance = createResource({
 		)
 	},
 })
+
+// True when the current user is a reporting manager (has direct reports) --
+// gates the "Export team leaves" button on the Leaves page.
+export const isReportingManager = createResource({
+	url: "hrms.api.has_subordinates",
+	auto: true,
+	cache: "hrms:has_subordinates",
+})
+
+// A manager's direct reports' Approved leaves for a chosen month, fetched on
+// demand (params: { month: "YYYY-MM" }) and turned into a CSV client-side.
+export const teamLeaveExport = createResource({
+	url: "hrms.api.get_team_leaves_for_export",
+})
