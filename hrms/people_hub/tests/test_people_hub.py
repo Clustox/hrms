@@ -48,6 +48,25 @@ def _seed_hub():
 		"published": 1}).insert(ignore_permissions=True)
 
 
+class TestPolicyValidation(FrappeTestCase):
+	def test_policy_rejects_non_pdf(self):
+		doc = frappe.get_doc({"doctype": "People Hub Policy", "title": "Not a PDF",
+			"document": "/private/files/notes.txt"})
+		self.assertRaises(frappe.ValidationError, doc.insert)
+
+	def test_policy_accepts_pdf(self):
+		doc = frappe.get_doc({"doctype": "People Hub Policy", "title": "Leave Policy",
+			"document": "/private/files/leave-policy.pdf"})
+		doc.insert(ignore_permissions=True)
+		self.assertTrue(doc.name)
+
+	def test_policy_pdf_check_is_case_insensitive(self):
+		doc = frappe.get_doc({"doctype": "People Hub Policy", "title": "Caps",
+			"document": "/private/files/HANDBOOK.PDF"})
+		doc.insert(ignore_permissions=True)
+		self.assertTrue(doc.name)
+
+
 class TestGetHub(FrappeTestCase):
 	def setUp(self):
 		_seed_hub()
