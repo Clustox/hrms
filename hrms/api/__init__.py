@@ -1436,3 +1436,132 @@ def get_team_leaves_for_export(month: str) -> list[dict]:
 	as rows for the Leaves-page CSV export. Runs under the caller's permissions."""
 	emp = _session_employee()
 	return _team_approved_leaves(emp, month) if emp else []
+
+
+# ---------------------------------------------------------------------------
+# Unified approvals inbox (People makeover) — Leave + WFH for a manager's
+# direct reports. Extensible to expense/punch later. See also bulk_wfh_decision.
+# ---------------------------------------------------------------------------
+
+
+def _is_hr() -> bool:
+	return bool({"HR Manager", "HR User"} & set(frappe.get_roles()))
+
+
+def _approval_detail(frm, to, days=None) -> str:
+	from frappe.utils import formatdate
+
+	if str(frm) == str(to):
+		base = formatdate(frm, "d MMM")
+	else:
+		base = f"{formatdate(frm, 'd MMM')} – {formatdate(to, 'd MMM')}"
+	if days:
+		n = float(days)
+		base += f" · {n:g} day" + ("s" if n != 1 else "")
+	return base
+
+
+def _pending_approval_rows(reports: list[str]) -> list[dict]:
+	rows = []
+	for l in frappe.get_all(
+		"Leave Application",
+		filters={"employee": ["in", reports], "status": "Pending", "docstatus": 0},
+		fields=["name", "employee_name", "leave_type", "from_date", "to_date", "total_leave_days"],
+	):
+		rows.append(
+			{
+				"id": l.name,
+				"doctype": "Leave Application",
+				"type": "Leave",
+				"employee_name": l.employee_name,
+				"title": l.leave_type,
+				"detail": _approval_detail(l.from_date, l.to_date, l.total_leave_days),
+				"date": str(l.from_date),
+			}
+		)
+	for w in frappe.get_all(
+		"Attendance Request",
+		filters={"employee": ["in", reports], "reason": "Work From Home", "status": "Pending", "docstatus": 0},
+		fields=["name", "employee_name", "from_date", "to_date"],
+	):
+		rows.append(
+			{
+				"id": w.name,
+				"doctype": "Attendance Request",
+				"type": "Work from home",
+				"employee_name": w.employee_name,
+				"title": "Work from home",
+				"detail": _approval_detail(w.from_date, w.to_date),
+				"date": str(w.from_date),
+			}
+		)
+	rows.sort(key=lambda r: r["date"])
+	return rows
+
+
+@frappe.whitelist()
+def get_pending_approvals() -> list[dict]:
+	"""Pending Leave + WFH requests of the caller's DIRECT reports, as inbox rows.
+	Returns [] for a non-manager. Each row: {id, doctype, type, employee_name,
+	title, detail, date}."""
+	emp = _session_employee()
+	if not emp:
+		return []
+	reports = _direct_reports(emp)
+	if not reports:
+		return []
+	return _pending_approval_rows(reports)
+
+
+def _decide_leave(name: str, decision: str):
+	doc = frappe.get_doc("Leave Application", name)
+	if doc.status != "Pending":
+		frappe.throw(_("This request has already been decided."))
+	doc.flags.ignore_permissions = True
+	if decision == "Approved":
+		doc.status = "Approved"
+		doc.save()
+		doc.submit()
+	else:
+		doc.db_set("status", "Rejected")
+
+
+@frappe.whitelist()
+def bulk_decision(items: str, decision: str) -> dict:
+	"""Approve or reject several inbox items at once. `items` is JSON
+	[{"doctype", "name"}]; `decision` is "approve"/"reject". Each item is decided
+	independently (per-item commit/rollback) and the caller must be the request
+	owner's direct manager or HR. Returns {"done": [...], "failed": [{name, error}]}."""
+	item_list = frappe.parse_json(items) if isinstance(items, str) else items
+	if not isinstance(item_list, (list, tuple)):
+		frappe.throw(_("Invalid request list"))
+	normalized = {"approve": "Approved", "reject": "Rejected"}.get(decision, decision)
+	if normalized not in ("Approved", "Rejected"):
+		frappe.throw(_("Invalid decision: {0}").format(decision))
+
+	emp = _session_employee()
+	reports = set(_direct_reports(emp)) if emp else set()
+	hr = _is_hr()
+
+	done, failed = [], []
+	for it in item_list:
+		name = (it or {}).get("name")
+		dt = (it or {}).get("doctype")
+		try:
+			owner = frappe.db.get_value(dt, name, "employee") if dt and name else None
+			if owner not in reports and not hr:
+				frappe.throw(_("You are not an approver for this request."), frappe.PermissionError)
+			if dt == "Leave Application":
+				_decide_leave(name, normalized)
+			elif dt == "Attendance Request":
+				from hrms.hr.doctype.attendance_request.attendance_request import set_wfh_decision
+
+				set_wfh_decision(name, normalized)
+			else:
+				frappe.throw(_("Unsupported request type: {0}").format(dt))
+			frappe.db.commit()  # keep each decision independent of later failures
+			done.append(name)
+		except Exception as e:
+			frappe.db.rollback()
+			failed.append({"name": name, "error": str(e)})
+	return {"done": done, "failed": failed}

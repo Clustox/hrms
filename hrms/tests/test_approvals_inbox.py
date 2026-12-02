@@ -1,0 +1,151 @@
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+
+def _co():
+	return frappe.db.get_value("Company", {}, "name")
+
+
+def _user(email):
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": email.split("@")[0],
+				"send_welcome_email": 0,
+				"roles": [{"role": "Employee"}],
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
+def _emp(first, user=None, reports_to=None):
+	d = frappe.get_doc(
+		{
+			"doctype": "Employee",
+			"first_name": first,
+			"company": _co(),
+			"status": "Active",
+			"date_of_joining": "2026-01-01",
+			"gender": "Male",
+			"date_of_birth": "1995-01-01",
+		}
+	)
+	if user:
+		d.user_id = user
+	if reports_to:
+		d.reports_to = reports_to
+	d.flags.ignore_mandatory = True
+	d.insert(ignore_permissions=True)
+	return d.name
+
+
+def _leave(emp, lt, frm, to, days=1, status="Pending"):
+	d = frappe.get_doc(
+		{
+			"doctype": "Leave Application",
+			"employee": emp,
+			"leave_type": lt,
+			"from_date": frm,
+			"to_date": to,
+			"total_leave_days": days,
+			"description": "t",
+			"status": status,
+		}
+	)
+	d.flags.ignore_validate = True
+	d.flags.ignore_mandatory = True
+	d.flags.ignore_permissions = True
+	d.insert()
+	return d.name
+
+
+def _wfh(emp, frm, to, status="Pending"):
+	d = frappe.get_doc(
+		{
+			"doctype": "Attendance Request",
+			"employee": emp,
+			"from_date": frm,
+			"to_date": to,
+			"reason": "Work From Home",
+			"status": status,
+			"explanation": "t",
+		}
+	)
+	d.flags.ignore_validate = True
+	d.flags.ignore_mandatory = True
+	d.flags.ignore_permissions = True
+	d.insert()
+	return d.name
+
+
+_NAMES = ("MgrInbox", "RepOne", "RepTwo", "OtherInbox")
+_EMAILS = ("mgr_inbox@example.com", "other_inbox@example.com")
+
+
+def _purge():
+	# bulk_decision commits per item, so its fixtures survive FrappeTestCase rollback.
+	# Purge any leftovers so each run starts clean (idempotent).
+	emps = frappe.get_all("Employee", filters={"employee_name": ["in", list(_NAMES)]}, pluck="name")
+	emps += [e for em in _EMAILS for e in frappe.get_all("Employee", filters={"user_id": em}, pluck="name")]
+	for e in set(emps):
+		for dt in ("Leave Application", "Attendance Request"):
+			for d in frappe.get_all(dt, filters={"employee": e}, pluck="name"):
+				frappe.delete_doc(dt, d, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.set_value("Employee", e, "reports_to", None)
+	for e in set(emps):
+		frappe.delete_doc("Employee", e, force=True, ignore_permissions=True, delete_permanently=True)
+	frappe.db.commit()
+
+
+class TestApprovalsInbox(FrappeTestCase):
+	def setUp(self):
+		_purge()
+		if not frappe.db.exists("Leave Type", "Annual Leave"):
+			frappe.get_doc({"doctype": "Leave Type", "leave_type_name": "Annual Leave"}).insert(ignore_permissions=True)
+		self.mgr_user = _user("mgr_inbox@example.com")
+		self.mgr = _emp("MgrInbox", user=self.mgr_user)
+		self.r1 = _emp("RepOne", reports_to=self.mgr)
+		self.r2 = _emp("RepTwo", reports_to=self.mgr)
+		self.other = _emp("OtherInbox")  # not a report of mgr
+		self.leave = _leave(self.r1, "Annual Leave", "2026-12-10", "2026-12-10")
+		self.wfh = _wfh(self.r2, "2026-12-11", "2026-12-11")
+		self.foreign_leave = _leave(self.other, "Annual Leave", "2026-12-12", "2026-12-12")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def test_pending_approvals_for_manager(self):
+		from hrms.api import get_pending_approvals
+
+		frappe.set_user(self.mgr_user)
+		rows = get_pending_approvals()
+		ids = {r["id"] for r in rows}
+		self.assertIn(self.leave, ids)
+		self.assertIn(self.wfh, ids)
+		self.assertNotIn(self.foreign_leave, ids)
+		self.assertEqual(len(rows), 2, rows)
+
+	def test_non_manager_gets_empty(self):
+		from hrms.api import get_pending_approvals
+
+		other_user = _user("other_inbox@example.com")
+		frappe.db.set_value("Employee", self.other, "user_id", other_user)
+		frappe.set_user(other_user)
+		self.assertEqual(get_pending_approvals(), [])
+
+	def test_bulk_decision_partial_failure(self):
+		from hrms.api import bulk_decision
+
+		frappe.set_user(self.mgr_user)
+		items = [
+			{"doctype": "Leave Application", "name": self.leave},  # a direct report's -> allowed
+			{"doctype": "Leave Application", "name": self.foreign_leave},  # not a report -> denied
+		]
+		res = bulk_decision(frappe.as_json(items), "reject")
+		self.assertIn(self.leave, res["done"])
+		self.assertEqual([f["name"] for f in res["failed"]], [self.foreign_leave])
+		self.assertEqual(frappe.db.get_value("Leave Application", self.leave, "status"), "Rejected")
+		# the denied one is untouched
+		self.assertEqual(frappe.db.get_value("Leave Application", self.foreign_leave, "status"), "Pending")
