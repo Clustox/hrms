@@ -24,3 +24,14 @@ test("notifications lists the user's notification log", async ({ page }) => {
 	await page.waitForSelector('[data-testid="notifications"]')
 	await expect(page.locator('[data-testid="notif-item"]')).toContainText("Leave approved")
 })
+
+test("command palette opens from the search button, filters, and navigates", async ({ page }) => {
+	await mockApi(page, base)
+	await page.goto("/profile")
+	await page.waitForSelector('[data-testid="profile"]')
+	await page.locator('[data-testid="command-k"]').click()
+	await page.waitForSelector('[data-testid="cmdk-input"]')
+	await page.locator('[data-testid="cmdk-input"]').fill("attend")
+	await page.locator('[data-testid="cmdk-input"]').press("Enter")
+	await expect(page).toHaveURL(/\/attendance/)
+})

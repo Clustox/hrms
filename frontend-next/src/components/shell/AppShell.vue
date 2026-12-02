@@ -16,16 +16,29 @@
 			</div>
 		</main>
 		<ToastHost />
+		<CommandPalette :open="ui.cmdkOpen" @close="ui.cmdkOpen = false" />
 	</div>
 </template>
 
 <script setup>
-import { computed } from "vue"
+import { computed, onMounted, onBeforeUnmount } from "vue"
 import { useRoute } from "vue-router"
 import Sidebar from "./Sidebar.vue"
 import TopBar from "./TopBar.vue"
 import ToastHost from "@/components/overlay/ToastHost.vue"
+import CommandPalette from "./CommandPalette.vue"
+import { useUiStore } from "@/stores/ui"
 
 const route = useRoute()
+const ui = useUiStore()
 const isBare = computed(() => !!route.meta?.bare)
+
+function onKey(e) {
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+		e.preventDefault()
+		ui.cmdkOpen = true
+	}
+}
+onMounted(() => document.addEventListener("keydown", onKey))
+onBeforeUnmount(() => document.removeEventListener("keydown", onKey))
 </script>

@@ -13,6 +13,7 @@
 		<button
 			class="flex items-center gap-2.5 h-10 px-3 rounded-control border border-line-control bg-surface text-ink-soft text-sm"
 			data-testid="command-k"
+			@click="ui.cmdkOpen = true"
 		>
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 			<span class="flex-1 text-left">Search or jump to…</span>
@@ -34,6 +35,9 @@
 <script setup>
 import NavItem from "./NavItem.vue"
 import UserCard from "./UserCard.vue"
+import { useUiStore } from "@/stores/ui"
+
+const ui = useUiStore()
 
 // Nav mirrors the design's Me / Team grouping. Areas not yet built resolve to the
 // placeholder route until their phase lands.

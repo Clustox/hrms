@@ -7,6 +7,7 @@ export const useUiStore = defineStore("ui", {
 	state: () => ({
 		openOverlays: [],
 		badges: { leaves: 0, approvals: 0 },
+		cmdkOpen: false,
 	}),
 	getters: {
 		hasOverlay: (s) => s.openOverlays.length > 0,
