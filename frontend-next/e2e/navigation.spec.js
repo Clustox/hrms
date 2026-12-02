@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test"
 test.describe("navigation + overlay lifecycle", () => {
 	test("opening an overlay then navigating dismisses it (no bleed-through)", async ({ page }) => {
 		await page.goto("/home")
-		await page.waitForSelector('[data-testid="view-home"]')
+		await page.waitForSelector('[data-testid="home"]')
 
 		// Force an overlay open via the dev store hook.
 		await page.evaluate(() => window.__app.ui.open("demo"))
@@ -19,13 +19,13 @@ test.describe("navigation + overlay lifecycle", () => {
 
 	test("views remount on revisit (fresh data, not a stale cached page)", async ({ page }) => {
 		await page.goto("/home")
-		await page.waitForSelector('[data-testid="view-home"]')
+		await page.waitForSelector('[data-testid="home"]')
 		const first = await page.evaluate(() => (window.__mounts && window.__mounts.home) || 0)
 
 		await page.click('[data-testid="nav-approvals"]')
 		await page.waitForSelector('[data-testid="view-approvals"]')
 		await page.click('[data-testid="nav-home"]')
-		await page.waitForSelector('[data-testid="view-home"]')
+		await page.waitForSelector('[data-testid="home"]')
 
 		const second = await page.evaluate(() => (window.__mounts && window.__mounts.home) || 0)
 		expect(second).toBe(first + 1)
