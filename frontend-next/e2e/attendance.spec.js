@@ -1,0 +1,28 @@
+import { test, expect } from "@playwright/test"
+import { mockApi } from "./_mock.js"
+
+const today = new Date().toISOString().slice(0, 10)
+
+export const base = {
+	"hrms.api.get_current_employee_info": { name: "CT-1", employee_name: "Hamad Rana", user_id: "h@x" },
+	"hrms.api.has_subordinates": false,
+	"hrms.api.get_holidays_for_employee": [],
+	"hrms.api.get_attendance_timesheet": [
+		{ attendance_date: today, in_time: today + " 09:00:00", out_time: today + " 18:00:00", working_hours: 9, status: "Present" },
+	],
+}
+
+test("attendance screen shows KPI strip + calendar and switches month", async ({ page }) => {
+	await mockApi(page, base)
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="attendance"]')
+
+	await expect(page.locator('[data-testid="kpi-strip"]')).toContainText("Present")
+	await expect(page.locator('[data-testid="day"]').first()).toBeVisible()
+
+	const label = await page.locator('[data-testid="month-label"]').textContent()
+	await page.locator('[data-testid="next-month"]').click()
+	await expect(page.locator('[data-testid="month-label"]')).not.toHaveText(label)
+
+	await expect(page.locator("body")).not.toContainText("Frappe HR")
+})

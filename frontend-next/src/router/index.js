@@ -7,6 +7,7 @@ const base = import.meta.env.DEV ? "/" : "/hrms_next"
 const routes = [
 	{ path: "/", redirect: "/home" },
 	{ path: "/home", name: "Home", component: () => import("@/views/Home.vue"), meta: { title: "Home" } },
+	{ path: "/attendance", name: "Attendance", component: () => import("@/views/Attendance.vue"), meta: { title: "Attendance" } },
 	{ path: "/approvals", name: "Approvals", component: () => import("@/views/Approvals.vue"), meta: { title: "Approvals" } },
 	{
 		path: "/invalid-employee",
