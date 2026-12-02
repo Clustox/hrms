@@ -59,6 +59,8 @@
 		/>
 
 		<TimesheetTable :rows="rows" :filename="csvName" />
+
+		<RecentRequests :rows="recentReq.rows.value" />
 	</div>
 </template>
 
@@ -73,6 +75,8 @@ import { mountProbe } from "@/dev/mountProbe"
 import MonthCalendar from "@/components/attendance/MonthCalendar.vue"
 import SelectedDayPanel from "@/components/attendance/SelectedDayPanel.vue"
 import TimesheetTable from "@/components/attendance/TimesheetTable.vue"
+import RecentRequests from "@/components/attendance/RecentRequests.vue"
+import { useAttendanceRequests } from "@/data/attendanceRequests"
 import Button from "@/components/ui/Button.vue"
 
 const session = useSessionStore()
@@ -93,6 +97,7 @@ const monthLabel = computed(() =>
 
 const timesheet = useResource({ url: "hrms.api.get_attendance_timesheet" })
 const holidays = useResource({ url: "hrms.api.get_holidays_for_employee" })
+const recentReq = useAttendanceRequests(computed(() => session.employee))
 
 function loadMonth() {
 	const from = iso(new Date(viewYear.value, viewMonth0.value, 1))
@@ -107,7 +112,10 @@ watch([viewYear, viewMonth0], loadMonth)
 watch(
 	() => session.employee,
 	(e) => {
-		if (e) holidays.fetch({ employee: e })
+		if (e) {
+			holidays.fetch({ employee: e })
+			recentReq.load()
+		}
 	},
 	{ immediate: true }
 )

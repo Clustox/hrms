@@ -10,6 +10,7 @@ export const base = {
 	"hrms.api.get_attendance_timesheet": [
 		{ attendance_date: today, in_time: today + " 09:00:00", out_time: today + " 18:00:00", working_hours: 9, status: "Present" },
 	],
+	"frappe.client.get_list": [],
 }
 
 test("attendance screen shows KPI strip + calendar and switches month", async ({ page }) => {
@@ -51,4 +52,19 @@ test("timesheet table shows worked hours and exports a CSV", async ({ page }) =>
 
 	const [download] = await Promise.all([page.waitForEvent("download"), page.locator('[data-testid="export-csv"]').click()])
 	expect(download.suggestedFilename()).toMatch(/attendance-\d{4}-\d{2}\.csv/)
+})
+
+test("recent requests show status pills and a Finish link for drafts", async ({ page }) => {
+	await mockApi(page, {
+		...base,
+		"frappe.client.get_list": [
+			{ name: "AR1", status: "Pending", docstatus: 0, reason: "Work From Home", from_date: "2026-12-04" },
+			{ name: "AR2", status: "Draft", docstatus: 0, reason: "Missed Punch", from_date: "2026-12-05" },
+		],
+	})
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="recent-requests"]')
+	await expect(page.locator('[data-testid="recent-requests"]')).toContainText("Pending")
+	await expect(page.locator('[data-testid="finish-link"]')).toBeVisible()
+	await expect(page.locator('[data-testid="request-item"]')).toHaveCount(2)
 })
