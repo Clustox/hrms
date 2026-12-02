@@ -1,0 +1,45 @@
+import { ref, computed, watch } from "vue"
+import { useResource } from "@/data/useResource"
+import { call } from "@/data/call"
+import { toastBus } from "@/data/toastBus"
+import { useUiStore } from "@/stores/ui"
+
+// The manager's pending-approvals queue with optimistic inline decisions + undo,
+// shared by the Home inbox card and the full Approvals screen. Keeps the sidebar
+// "Approvals" badge in sync with the live count.
+export function useApprovals() {
+	const resource = useResource({ url: "hrms.api.get_pending_approvals", auto: true })
+	const removed = ref([]) // ids optimistically decided
+
+	const rows = computed(() => (resource.data.value || []).filter((r) => !removed.value.includes(r.id)))
+
+	let ui = null
+	try {
+		ui = useUiStore()
+	} catch (e) {}
+	watch(rows, (r) => ui && ui.setBadge("approvals", r.length), { immediate: true })
+
+	async function decide(row, decision) {
+		removed.value = [...removed.value, row.id] // optimistic remove
+		try {
+			const res = await call("hrms.api.bulk_decision", {
+				items: JSON.stringify([{ doctype: row.doctype, name: row.id }]),
+				decision,
+			})
+			if (res && res.failed && res.failed.length) throw new Error(res.failed[0].error)
+			const verb = decision === "approve" ? "Approved" : "Declined"
+			toastBus.emit({
+				type: "success",
+				message: `${verb} ${(row.employee_name || "").split(" ")[0]}'s ${String(row.type).toLowerCase()}`,
+				onUndo: () => {
+					removed.value = removed.value.filter((id) => id !== row.id)
+				},
+			})
+		} catch (e) {
+			removed.value = removed.value.filter((id) => id !== row.id) // revert
+			toastBus.emit({ type: "error", message: (e && e.message) || "Couldn't update the request" })
+		}
+	}
+
+	return { rows, loading: resource.loading, decide, reload: resource.reload }
+}

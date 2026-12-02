@@ -67,7 +67,11 @@
 				</router-link>
 			</Card>
 
-			<!-- approvals inbox mounts here in Task 11 -->
+			<ApprovalInboxCard
+				v-if="session.isManager"
+				:rows="approvals.rows.value"
+				@decide="(e) => approvals.decide(e.row, e.decision)"
+			/>
 		</section>
 
 		<!-- Stat cards -->
@@ -115,6 +119,8 @@ import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { useShiftClock } from "@/composables/useShiftClock"
 import { useCheckin } from "@/composables/useCheckin"
+import { useApprovals } from "@/data/approvals"
+import ApprovalInboxCard from "@/components/approvals/ApprovalInboxCard.vue"
 import { shiftProgress, fmtDuration } from "@/utils/time"
 import { workingDaysBetween } from "@/utils/workingDays"
 import { mountProbe } from "@/dev/mountProbe"
@@ -139,7 +145,7 @@ const monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1))
 
 // --- resources ---
 const leaveBalance = useResource({ url: "hrms.api.get_leave_balance_map", auto: true })
-const approvals = useResource({ url: "hrms.api.get_pending_approvals", auto: true })
+const approvals = useApprovals()
 const timesheet = useResource({ url: "hrms.api.get_attendance_timesheet" })
 const holidays = useResource({ url: "hrms.api.get_holidays_for_employee" })
 
@@ -251,7 +257,7 @@ const attendancePct = computed(() => {
 	).length
 	return workdays ? Math.round((present / workdays) * 100) : 100
 })
-const teamPending = computed(() => (approvals.data.value || []).length)
+const teamPending = computed(() => approvals.rows.value.length)
 const stats = computed(() => {
 	const list = []
 	const annual = card("Annual Leave", "Annual leave", "/leaves")
