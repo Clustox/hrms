@@ -41,5 +41,28 @@ export function useApprovals() {
 		}
 	}
 
-	return { rows, loading: resource.loading, decide, reload: resource.reload }
+	async function bulkDecide(items, decision) {
+		const payload = items.map((r) => ({ doctype: r.doctype, name: r.id }))
+		let res
+		try {
+			res = await call("hrms.api.bulk_decision", { items: JSON.stringify(payload), decision })
+		} catch (e) {
+			toastBus.emit({ type: "error", message: (e && e.message) || "Couldn't process the requests" })
+			return { done: [], failed: payload.map((p) => ({ name: p.name })) }
+		}
+		const done = new Set(res.done || [])
+		removed.value = [...removed.value, ...items.filter((r) => done.has(r.id)).map((r) => r.id)]
+		const doneCount = (res.done || []).length
+		const failedCount = (res.failed || []).length
+		const verb = decision === "approve" ? "approved" : "rejected"
+		toastBus.emit({
+			type: failedCount ? "info" : "success",
+			message: failedCount
+				? `${doneCount} ${verb} · ${failedCount} couldn't be processed`
+				: `${doneCount} ${verb}`,
+		})
+		return res
+	}
+
+	return { rows, loading: resource.loading, decide, bulkDecide, reload: resource.reload }
 }

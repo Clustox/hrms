@@ -11,7 +11,7 @@ test.describe("navigation + overlay lifecycle", () => {
 
 		await page.click('[data-testid="nav-approvals"]')
 		await expect(page).toHaveURL(/\/approvals/)
-		await page.waitForSelector('[data-testid="view-approvals"]')
+		await page.waitForSelector('[data-testid="approvals"]')
 
 		// router.afterEach must have closed it.
 		expect(await page.evaluate(() => window.__app.ui.openOverlays.length)).toBe(0)
@@ -23,7 +23,7 @@ test.describe("navigation + overlay lifecycle", () => {
 		const first = await page.evaluate(() => (window.__mounts && window.__mounts.home) || 0)
 
 		await page.click('[data-testid="nav-approvals"]')
-		await page.waitForSelector('[data-testid="view-approvals"]')
+		await page.waitForSelector('[data-testid="approvals"]')
 		await page.click('[data-testid="nav-home"]')
 		await page.waitForSelector('[data-testid="home"]')
 
