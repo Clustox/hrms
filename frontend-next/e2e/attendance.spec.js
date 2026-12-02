@@ -87,7 +87,8 @@ test("team view lists reports and drills into a member's timesheet", async ({ pa
 	await mockApi(page, {
 		...base,
 		"hrms.api.has_subordinates": true,
-		"hrms.api.get_timesheet_overview": [{ employee: "CT-2", employee_name: "Rep One", present: 18 }],
+		// real API: requires from_date/to_date and returns a { rows: [...] } envelope
+		"hrms.api.get_timesheet_overview": (p) => ({ rows: p.from_date ? [{ employee: "CT-2", employee_name: "Rep One", present: 18 }] : [] }),
 		"hrms.api.get_team_member_attendance_timesheet": [
 			{ attendance_date: today, in_time: today + " 09:00:00", out_time: today + " 18:00:00", working_hours: 9, status: "Present" },
 		],
@@ -96,6 +97,7 @@ test("team view lists reports and drills into a member's timesheet", async ({ pa
 	await page.waitForSelector('[data-testid="attendance"]')
 	await page.getByRole("button", { name: "Team", exact: true }).click()
 	await expect(page.locator('[data-testid="team-row"]')).toHaveCount(1)
+	await expect(page.locator('[data-testid="team-row"]')).toContainText("Rep One")
 	await page.locator('[data-testid="team-row"]').first().click()
 	await expect(page.locator('[data-testid="timesheet"]')).toBeVisible()
 })

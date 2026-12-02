@@ -31,7 +31,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue"
+import { ref, computed, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import Card from "@/components/ui/Card.vue"
@@ -46,11 +46,16 @@ const overview = useResource({ url: "hrms.api.get_timesheet_overview" })
 const memberRows = useResource({ url: "hrms.api.get_team_member_attendance_timesheet" })
 const drill = ref(null)
 
-const list = computed(() => overview.data.value || [])
+// get_timesheet_overview requires from_date/to_date and returns a { rows: [...] } envelope.
+const list = computed(() => (overview.data.value && overview.data.value.rows) || [])
 
-onMounted(() => {
-	if (session.isManager) overview.fetch({ scope: "subordinates" })
-})
+watch(
+	() => [session.isManager, props.fromDate, props.toDate],
+	([mgr, from, to]) => {
+		if (mgr && from && to) overview.fetch({ scope: "subordinates", from_date: from, to_date: to })
+	},
+	{ immediate: true }
+)
 
 function openMember(m) {
 	drill.value = m.employee
