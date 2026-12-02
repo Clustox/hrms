@@ -10,6 +10,7 @@ export const useSessionStore = defineStore("session", {
 		employee: null,
 		employeeName: null,
 		designation: null,
+		department: null,
 		company: null,
 		isManager: false,
 		booted: false,
@@ -37,6 +38,7 @@ export const useSessionStore = defineStore("session", {
 			this.employee = info.name || null
 			this.employeeName = info.employee_name || null
 			this.designation = info.designation || null
+			this.department = info.department || null
 			this.company = info.company || null
 
 			this.isManager = false

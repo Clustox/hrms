@@ -1,8 +1,52 @@
 <template>
-	<div class="p-7 max-w-[1280px] mx-auto" data-testid="notifications">
-		<h1 class="font-display text-4xl font-semibold tracking-tight">{{ $route.meta.title }}</h1>
-		<p class="text-ink-soft mt-2">Coming up.</p>
+	<div class="p-7 max-w-[720px] mx-auto flex flex-col gap-5" data-testid="notifications">
+		<h1 class="font-display text-4xl font-semibold tracking-tight">Notifications</h1>
+		<Card class="p-2 flex flex-col">
+			<div
+				v-for="n in list.data.value || []"
+				:key="n.name"
+				class="flex items-start gap-3 px-4 py-3 border-b border-line-divider last:border-0"
+				data-testid="notif-item"
+			>
+				<span class="w-2 h-2 rounded-full mt-1.5 shrink-0" :class="n.read ? 'bg-transparent' : 'bg-accent'" />
+				<div class="flex flex-col min-w-0">
+					<span class="text-sm" :class="n.read ? 'text-ink-soft' : 'font-medium'">{{ stripHtml(n.subject) }}</span>
+					<span class="text-xs text-ink-label">{{ ago(n.creation) }}</span>
+				</div>
+			</div>
+			<EmptyState v-if="!(list.data.value || []).length">You're all caught up.</EmptyState>
+		</Card>
 	</div>
 </template>
 
-<script setup></script>
+<script setup>
+import { onMounted, watch } from "vue"
+import { useResource } from "@/data/useResource"
+import { useSessionStore } from "@/stores/session"
+import { mountProbe } from "@/dev/mountProbe"
+import Card from "@/components/ui/Card.vue"
+import EmptyState from "@/components/ui/EmptyState.vue"
+
+const session = useSessionStore()
+const list = useResource({ url: "frappe.client.get_list" })
+
+function load() {
+	if (!session.user) return
+	list.fetch({
+		doctype: "Notification Log",
+		filters: JSON.stringify({ for_user: session.user }),
+		fields: JSON.stringify(["name", "subject", "creation", "read"]),
+		order_by: "creation desc",
+		limit_page_length: 20,
+	})
+}
+onMounted(() => mountProbe("notifications"))
+watch(() => session.user, load, { immediate: true })
+
+const stripHtml = (s) => String(s || "").replace(/<[^>]*>/g, "")
+const ago = (iso) => {
+	if (!iso) return ""
+	const d = new Date(String(iso).replace(" ", "T"))
+	return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+}
+</script>
