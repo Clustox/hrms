@@ -88,7 +88,9 @@ const isOwner = computed(() => doc.value.employee && doc.value.employee === sess
 // (the status badge shows status; approvers act via the buttons below).
 const formFields = computed(() => fields.value.filter((f) => f.fieldname !== "status" && !f.read_only))
 
-const canEdit = computed(() => !!perms.value.write && docstatus.value === 0 && statusText.value !== "Cancelled")
+// Only the owner edits their own pending draft. An approver/HR views read-only and
+// acts via Approve/Reject/Cancel (matches the old app's setFormReadOnly for approvers).
+const canEdit = computed(() => isOwner.value && !!perms.value.write && docstatus.value === 0 && statusText.value !== "Cancelled")
 const canWithdraw = computed(() => isOwner.value && docstatus.value === 0 && statusText.value !== "Cancelled")
 const canDecide = computed(
 	() => !isOwner.value && !!perms.value.submit && docstatus.value === 0 && (statusText.value || "Pending") !== "Rejected" && statusText.value !== "Cancelled"

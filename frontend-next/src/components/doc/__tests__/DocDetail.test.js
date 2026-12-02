@@ -52,6 +52,8 @@ describe("DocDetail", () => {
 			perms: { read: 1, write: 1, submit: 1, cancel: 0 },
 		})
 		expect(w.find('[data-testid="docdetail-approve"]').exists()).toBe(true)
+		// an approver views read-only and acts via the buttons, never edits the form
+		expect(w.find('[data-testid="docdetail-save"]').exists()).toBe(false)
 
 		await w.find('[data-testid="docdetail-approve"]').trigger("click")
 		await flushPromises()
