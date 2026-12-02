@@ -57,6 +57,8 @@
 			:row="rowsByDate[selectedDate] || null"
 			@request-day="onRequestDay"
 		/>
+
+		<TimesheetTable :rows="rows" :filename="csvName" />
 	</div>
 </template>
 
@@ -70,6 +72,7 @@ import { fmtDuration } from "@/utils/time"
 import { mountProbe } from "@/dev/mountProbe"
 import MonthCalendar from "@/components/attendance/MonthCalendar.vue"
 import SelectedDayPanel from "@/components/attendance/SelectedDayPanel.vue"
+import TimesheetTable from "@/components/attendance/TimesheetTable.vue"
 import Button from "@/components/ui/Button.vue"
 
 const session = useSessionStore()
@@ -133,6 +136,7 @@ const summary = computed(() => {
 	const to = viewYear.value === now.getFullYear() && viewMonth0.value === now.getMonth() ? todayISO : iso(new Date(viewYear.value, viewMonth0.value + 1, 0))
 	return attendanceSummary(rows.value, workingDaysBetween(from, to, holidayDates.value))
 })
+const csvName = computed(() => `attendance-${viewYear.value}-${String(viewMonth0.value + 1).padStart(2, "0")}`)
 const kpis = computed(() => [
 	{ label: "Present", value: summary.value.present },
 	{ label: "Absent", value: summary.value.absent },

@@ -42,3 +42,13 @@ test("selecting a day shows its timeline; an empty day offers to request attenda
 	await page.locator(`[data-date="${emptyDay}"]`).click()
 	await expect(page.locator('[data-testid="request-day-btn"]')).toBeVisible()
 })
+
+test("timesheet table shows worked hours and exports a CSV", async ({ page }) => {
+	await mockApi(page, base)
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="timesheet"]')
+	await expect(page.locator('[data-testid="ts-row"]').first()).toContainText("9h 00m")
+
+	const [download] = await Promise.all([page.waitForEvent("download"), page.locator('[data-testid="export-csv"]').click()])
+	expect(download.suggestedFilename()).toMatch(/attendance-\d{4}-\d{2}\.csv/)
+})
