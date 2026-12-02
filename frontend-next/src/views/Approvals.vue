@@ -38,7 +38,16 @@
 						@change="toggle(row.id)"
 					/>
 					<Avatar :name="row.employee_name" size="sm" />
-					<div class="flex-1 min-w-0 flex flex-col gap-0.5">
+					<RouterLink
+						v-if="row.doctype && row.id"
+						:to="{ name: 'RequestDetail', params: { doctype: row.doctype, name: row.id } }"
+						class="flex-1 min-w-0 flex flex-col gap-0.5 hover:opacity-80"
+						data-testid="approval-open"
+					>
+						<span class="text-sm font-semibold truncate">{{ row.employee_name }} <span class="font-normal text-ink-soft">· {{ row.type }}</span></span>
+						<span class="text-[13px] text-ink-soft truncate">{{ row.detail }}</span>
+					</RouterLink>
+					<div v-else class="flex-1 min-w-0 flex flex-col gap-0.5">
 						<span class="text-sm font-semibold truncate">{{ row.employee_name }} <span class="font-normal text-ink-soft">· {{ row.type }}</span></span>
 						<span class="text-[13px] text-ink-soft truncate">{{ row.detail }}</span>
 					</div>

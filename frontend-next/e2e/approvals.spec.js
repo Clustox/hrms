@@ -25,6 +25,22 @@ test("bulk approve resolves all selected and empties the list", async ({ page })
 	await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(0)
 })
 
+test("a manager can open a request row to see its details", async ({ page }) => {
+	await mockApi(page, {
+		...base,
+		"hrms.api.get_pending_approvals": two,
+		"hrms.api.get_doctype_fields": [{ fieldname: "leave_type", fieldtype: "Data", label: "Leave type" }],
+		"frappe.client.get": { doctype: "Leave Application", name: "L1", employee: "CT-9", docstatus: 0, status: "Open", leave_type: "Annual Leave" },
+		"frappe.client.get_doc_permissions": { permissions: { read: 1, write: 1, submit: 1, cancel: 0 } },
+	})
+	await page.goto("/approvals")
+	await page.waitForSelector('[data-testid="approvals"]')
+	await page.locator('[data-testid="approval-open"]').first().click()
+	await page.waitForSelector('[data-testid="doc-detail"]')
+	await expect(page).toHaveURL(/\/requests\/Leave%20Application\/L1/)
+	await expect(page.locator('[data-testid="docdetail-approve"]')).toBeVisible()
+})
+
 test("partial failure keeps the failed row and reports the result", async ({ page }) => {
 	await mockApi(page, {
 		...base,
