@@ -12,6 +12,7 @@ export const useSessionStore = defineStore("session", {
 		designation: null,
 		isManager: false,
 		booted: false,
+		bootFailed: false,
 	}),
 	getters: {
 		isValidEmployee: (s) => !!s.employee,
@@ -19,10 +20,14 @@ export const useSessionStore = defineStore("session", {
 	actions: {
 		async boot() {
 			let info = {}
+			this.bootFailed = false
 			try {
 				info = (await call("hrms.api.get_current_employee_info")) || {}
 			} catch (e) {
+				// A failed boot (network / expired session) is NOT "no employee" — don't
+				// bounce the user to the invalid-employee screen for a connection problem.
 				info = {}
+				this.bootFailed = true
 			}
 			this.user =
 				(typeof window !== "undefined" && window.frappe && window.frappe.boot && window.frappe.boot.user) ||

@@ -13,7 +13,7 @@ const twoPending = [
 	{ id: "W1", doctype: "Attendance Request", type: "Work from home", employee_name: "Bilal Ahmed", title: "Work from home", detail: "4 Dec", date: "2026-12-04" },
 ]
 
-test("manager inline-approves: row leaves, counts + sidebar badge drop, undo restores", async ({ page }) => {
+test("manager inline-approves: row leaves and counts + sidebar badge drop (no fake undo on a committed approval)", async ({ page }) => {
 	await mockApi(page, {
 		...mgrBase,
 		"hrms.api.get_pending_approvals": twoPending,
@@ -30,11 +30,11 @@ test("manager inline-approves: row leaves, counts + sidebar badge drop, undo res
 	await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(1)
 	await expect(page.locator('[data-testid="inbox-count"]')).toContainText("1 team request")
 	await expect(page.locator('[data-testid="nav-approvals"]')).toContainText("1")
-	await expect(page.locator('[data-testid="toast-undo"]')).toBeVisible()
-
-	await page.locator('[data-testid="toast-undo"]').click()
-	await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(2)
-	await expect(page.locator('[data-testid="nav-approvals"]')).toContainText("2")
+	// a confirmation toast, but NO Undo — approve/reject is committed + submitted server-side
+	await expect(page.locator('[data-testid="toast-undo"]')).toHaveCount(0)
+	// and it must stay gone (no false restore)
+	await page.waitForTimeout(300)
+	await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(1)
 })
 
 test("a non-manager sees no inbox card", async ({ page }) => {

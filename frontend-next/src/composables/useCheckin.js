@@ -9,33 +9,49 @@ function frappeNow() {
 }
 
 // Check-in state is derived from TODAY's timesheet row only, so a forgotten IN from a
-// previous day never reads as "still checked in" (the 24h-stale bug). toggle() inserts
-// the punch optimistically and offers Undo.
-export function useCheckin({ timesheet, employee, todayISO }) {
-	const optimistic = ref(null) // null = follow the server-derived state
+// previous day never reads as "still checked in" (the 24h-stale bug). On toggle the
+// optimistic state ALSO carries the check-in time, so the shift clock starts ticking
+// immediately via `clockSource` — without waiting for a timesheet refetch.
+export function useCheckin({ timesheet, employee, todayISO, reload }) {
+	const optimistic = ref(null) // null = follow server; true = in; false = out
+	const optimisticTime = ref(null) // Frappe datetime of the optimistic check-in
 	const pending = ref(false)
 
-	const derivedCheckedIn = computed(() => {
+	const derivedCheckin = computed(() => {
 		const rows = timesheet.data.value || []
 		const t = rows.find((r) => r.attendance_date === todayISO.value)
-		return !!(t && t.in_time && !t.out_time)
+		return t && t.in_time && !t.out_time ? t.in_time : null
 	})
-	const isCheckedIn = computed(() => (optimistic.value === null ? derivedCheckedIn.value : optimistic.value))
+	const currentTime = computed(() => {
+		if (optimistic.value === null) return derivedCheckin.value
+		return optimistic.value ? optimisticTime.value : null
+	})
+	const isCheckedIn = computed(() => currentTime.value != null)
 	const nextAction = computed(() => (isCheckedIn.value ? "out" : "in"))
+
+	// Stable object the shift clock reads each tick (getter keeps it reactive).
+	const clockSource = {
+		get time() {
+			return currentTime.value
+		},
+	}
 
 	async function toggle() {
 		if (pending.value) return
 		const goingIn = nextAction.value === "in"
-		optimistic.value = goingIn // flip the card immediately
+		const stamp = frappeNow()
+		optimistic.value = goingIn
+		optimisticTime.value = goingIn ? stamp : null
 		pending.value = true
 		let created
 		try {
 			created = await call("frappe.client.insert", {
-				doc: { doctype: "Employee Checkin", employee: employee.value, log_type: goingIn ? "IN" : "OUT", time: frappeNow() },
+				doc: { doctype: "Employee Checkin", employee: employee.value, log_type: goingIn ? "IN" : "OUT", time: stamp },
 			})
 		} catch (e) {
 			optimistic.value = null
-			toastBus.emit({ type: "error", message: e?.message || "Couldn't record your punch" })
+			optimisticTime.value = null
+			toastBus.emit({ type: "error", message: (e && e.message) || "Couldn't record your punch" })
 			pending.value = false
 			return
 		}
@@ -48,9 +64,12 @@ export function useCheckin({ timesheet, employee, todayISO }) {
 					if (created && created.name) await call("frappe.client.delete", { doctype: "Employee Checkin", name: created.name })
 				} catch (e) {}
 				optimistic.value = null
+				optimisticTime.value = null
+				if (typeof reload === "function") reload()
 			},
 		})
+		if (typeof reload === "function") reload()
 	}
 
-	return { isCheckedIn, nextAction, pending, toggle }
+	return { isCheckedIn, nextAction, pending, toggle, clockSource, currentTime }
 }

@@ -121,7 +121,7 @@ import { useShiftClock } from "@/composables/useShiftClock"
 import { useCheckin } from "@/composables/useCheckin"
 import { useApprovals } from "@/data/approvals"
 import ApprovalInboxCard from "@/components/approvals/ApprovalInboxCard.vue"
-import { shiftProgress, fmtDuration } from "@/utils/time"
+import { shiftProgress, fmtDuration, parseFrappeDateTime } from "@/utils/time"
 import { workingDaysBetween } from "@/utils/workingDays"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
@@ -169,31 +169,19 @@ const dateLabel = now.toLocaleDateString("en-GB", { weekday: "long", day: "numer
 
 // --- shift (today's check-in) ---
 const rows = computed(() => timesheet.data.value || [])
-const todayRow = computed(() => rows.value.find((r) => r.attendance_date === todayISO) || null)
-const todayCheckin = computed(() => {
-	const r = todayRow.value
-	return r && r.in_time && !r.out_time ? { time: r.in_time } : null
-})
-const clock = useShiftClock(reactiveCheckin())
-function reactiveCheckin() {
-	// useShiftClock reads .time lazily each tick; hand it a live getter-backed object.
-	return {
-		get time() {
-			return todayCheckin.value && todayCheckin.value.time
-		},
-	}
-}
 const checkin = useCheckin({
 	timesheet,
 	employee: computed(() => session.employee),
 	todayISO: ref(todayISO),
+	reload: () => timesheet.fetch({ from_date: monthStart, to_date: todayISO }),
 })
+const clock = useShiftClock(checkin.clockSource)
 const progress = computed(() => shiftProgress(clock.elapsed.value, TARGET))
 const inLabel = computed(() => {
-	const t = todayCheckin.value?.time
+	const t = checkin.currentTime.value
 	if (!t) return "Not checked in"
-	const d = new Date(t)
-	return "In " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+	const d = parseFrappeDateTime(t)
+	return d ? "In " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""
 })
 const shiftLine = computed(() =>
 	clock.checkedIn.value ? "Checked in today" : rows.value.length ? "Not on the clock" : "No shift logged yet"

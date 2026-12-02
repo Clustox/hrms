@@ -24,6 +24,8 @@ test("checking in flips the card to on-the-clock and offers Undo", async ({ page
 	await expect(page.locator('[data-testid="status-chip"]')).toContainText("On the clock")
 	await expect(page.locator('[data-testid="toast-undo"]')).toBeVisible()
 	await expect(page.locator('[data-testid="checkin-btn"]')).toContainText("Check out")
+	// #2 regression: the shift card must actually reflect the running shift, not stay idle
+	await expect(page.locator('[data-testid="home"]')).toContainText("Checked in today")
 })
 
 test("a stale >24h IN still shows Check in, not Check out", async ({ page }) => {

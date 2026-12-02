@@ -28,12 +28,11 @@ export function useApprovals() {
 			})
 			if (res && res.failed && res.failed.length) throw new Error(res.failed[0].error)
 			const verb = decision === "approve" ? "Approved" : "Declined"
+			// No Undo: bulk_decision approves + submits (or rejects) server-side immediately,
+			// which can't be silently reversed. A misleading "Undo" was removed here.
 			toastBus.emit({
 				type: "success",
 				message: `${verb} ${(row.employee_name || "").split(" ")[0]}'s ${String(row.type).toLowerCase()}`,
-				onUndo: () => {
-					removed.value = removed.value.filter((id) => id !== row.id)
-				},
 			})
 		} catch (e) {
 			removed.value = removed.value.filter((id) => id !== row.id) // revert
