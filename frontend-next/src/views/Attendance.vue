@@ -61,6 +61,10 @@
 		<TimesheetTable :rows="rows" :filename="csvName" />
 
 		<RecentRequests :rows="recentReq.rows.value" />
+
+		<SideSheet :open="sheetOpen" title="New request" @close="sheetOpen = false">
+			<RequestForm :employee="session.employee" :date="sheetDate" @submitted="onSubmitted" />
+		</SideSheet>
 	</div>
 </template>
 
@@ -77,6 +81,8 @@ import SelectedDayPanel from "@/components/attendance/SelectedDayPanel.vue"
 import TimesheetTable from "@/components/attendance/TimesheetTable.vue"
 import RecentRequests from "@/components/attendance/RecentRequests.vue"
 import { useAttendanceRequests } from "@/data/attendanceRequests"
+import SideSheet from "@/components/overlay/SideSheet.vue"
+import RequestForm from "@/components/attendance/RequestForm.vue"
 import Button from "@/components/ui/Button.vue"
 
 const session = useSessionStore()
@@ -152,12 +158,19 @@ const kpis = computed(() => [
 	{ label: "Avg hours", value: fmtDuration(summary.value.avgHours * 3600) },
 ])
 
-// The request side-sheet is built in Task 8; these hold the intent until then.
-const requestDate = ref("")
+// Request side-sheet (fix-a-punch / request-this-day).
+const sheetOpen = ref(false)
+const sheetDate = ref("")
 function emitFix() {
-	requestDate.value = ""
+	sheetDate.value = ""
+	sheetOpen.value = true
 }
 function onRequestDay(date) {
-	requestDate.value = date
+	sheetDate.value = date
+	sheetOpen.value = true
+}
+function onSubmitted() {
+	sheetOpen.value = false
+	recentReq.reload()
 }
 </script>

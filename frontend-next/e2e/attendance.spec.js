@@ -68,3 +68,17 @@ test("recent requests show status pills and a Finish link for drafts", async ({ 
 	await expect(page.locator('[data-testid="finish-link"]')).toBeVisible()
 	await expect(page.locator('[data-testid="request-item"]')).toHaveCount(2)
 })
+
+test("fix a punch opens the side-sheet and submits an attendance request", async ({ page }) => {
+	await mockApi(page, { ...base, "frappe.client.insert": { name: "AR-NEW" } })
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="attendance"]')
+
+	await page.getByText("Fix a punch").click()
+	await page.waitForSelector('[data-testid="req-submit"]')
+	await page.locator('[data-testid="req-date"]').fill("2026-12-03")
+	await page.locator('[data-testid="req-submit"]').click()
+
+	await expect(page.locator("body")).toContainText("Request submitted")
+	await expect(page.locator('[data-testid="req-submit"]')).toHaveCount(0)
+})
