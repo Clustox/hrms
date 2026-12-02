@@ -28,10 +28,10 @@
 			<span class="font-semibold">Recent leaves</span>
 			<div class="flex flex-col">
 				<div v-for="l in myLeaves.data.value || []" :key="l.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="leave-item">
-					<div class="flex flex-col min-w-0">
+					<RouterLink :to="{ name: 'RequestDetail', params: { doctype: 'Leave Application', name: l.name } }" class="flex flex-col min-w-0 hover:opacity-80" data-testid="leave-open">
 						<span class="text-sm font-medium truncate">{{ l.leave_type }}</span>
 						<span class="text-xs text-ink-soft">{{ l.from_date }}<span v-if="l.to_date !== l.from_date"> – {{ l.to_date }}</span> · {{ l.total_leave_days }} day{{ l.total_leave_days === 1 ? "" : "s" }}</span>
-					</div>
+					</RouterLink>
 					<Pill :tone="tone(l.status)">{{ l.status }}</Pill>
 				</div>
 				<EmptyState v-if="!(myLeaves.data.value || []).length">No leaves yet.</EmptyState>

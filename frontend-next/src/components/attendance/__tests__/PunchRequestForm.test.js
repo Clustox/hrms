@@ -1,0 +1,38 @@
+import { mount, flushPromises } from "@vue/test-utils"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { createPinia, setActivePinia } from "pinia"
+import { useSessionStore } from "@/stores/session"
+
+vi.mock("@/data/call", () => ({ call: vi.fn().mockResolvedValue({ name: "AR-1" }) }))
+import { call } from "@/data/call"
+import PunchRequestForm from "@/components/attendance/PunchRequestForm.vue"
+
+beforeEach(() => {
+	setActivePinia(createPinia())
+	const s = useSessionStore()
+	s.employee = "CT-1"
+	s.company = "Clustox"
+	call.mockClear()
+})
+
+describe("PunchRequestForm (fix a punch)", () => {
+	it("submits an Attendance Request punch with log type + time", async () => {
+		const w = mount(PunchRequestForm)
+		await w.find('[data-testid="punch-date"]').setValue("2026-12-02")
+		await w.find('[data-testid="punch-log-type"]').setValue("OUT")
+		await w.find('[data-testid="punch-time"]').setValue("23:00:00")
+		await w.find('[data-testid="punch-reason"]').setValue("Forgot to check out")
+		await w.find("form").trigger("submit.prevent")
+		await flushPromises()
+
+		expect(call).toHaveBeenCalledWith("frappe.client.insert", expect.objectContaining({ doc: expect.any(Object) }))
+		const doc = call.mock.calls[0][1].doc
+		expect(doc.doctype).toBe("Attendance Request")
+		expect(doc.custom_is_punch_request).toBe(1)
+		expect(doc.custom_log_type).toBe("OUT")
+		expect(doc.reason).toBe("Missed Punch")
+		expect(doc.from_date).toBe("2026-12-02")
+		expect(doc.to_date).toBe("2026-12-02")
+		expect(doc.employee).toBe("CT-1")
+	})
+})

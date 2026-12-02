@@ -8,10 +8,14 @@
 				class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider"
 				data-testid="request-item"
 			>
-				<div class="flex flex-col min-w-0">
+				<RouterLink
+					:to="{ name: 'RequestDetail', params: { doctype: 'Attendance Request', name: r.name } }"
+					class="flex flex-col min-w-0 hover:opacity-80"
+					data-testid="request-open"
+				>
 					<span class="text-sm font-medium truncate">{{ r.reason || "Attendance request" }}</span>
 					<span class="text-xs text-ink-soft">{{ r.from_date }}</span>
-				</div>
+				</RouterLink>
 				<div class="flex items-center gap-3 shrink-0">
 					<a
 						v-if="meta(r).finish"

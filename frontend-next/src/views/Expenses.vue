@@ -14,10 +14,10 @@
 			<span class="font-semibold">Your claims</span>
 			<div class="flex flex-col">
 				<div v-for="c in claims.data.value || []" :key="c.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="expense-item">
-					<div class="flex flex-col min-w-0">
+					<RouterLink :to="{ name: 'RequestDetail', params: { doctype: 'Expense Claim', name: c.name } }" class="flex flex-col min-w-0 hover:opacity-80" data-testid="expense-open">
 						<span class="text-sm font-medium truncate">{{ c.title || c.name }}</span>
 						<span class="text-xs text-ink-soft">{{ c.posting_date }} · PKR {{ fmtAmount(c.total_claimed_amount) }}</span>
-					</div>
+					</RouterLink>
 					<Pill :tone="tone(c.status || c.approval_status)">{{ c.status || c.approval_status || "Draft" }}</Pill>
 				</div>
 				<EmptyState v-if="!(claims.data.value || []).length">No expense claims yet.</EmptyState>

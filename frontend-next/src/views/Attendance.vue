@@ -66,8 +66,9 @@
 
 		<TeamAttendance v-else :fromDate="monthFrom" :toDate="monthTo" />
 
-		<SideSheet :open="sheetOpen" title="New request" @close="sheetOpen = false">
-			<RequestForm :employee="session.employee" :date="sheetDate" @submitted="onSubmitted" />
+		<SideSheet :open="sheetOpen" :title="sheetMode === 'punch' ? 'Fix a punch' : 'New request'" @close="sheetOpen = false">
+			<PunchRequestForm v-if="sheetMode === 'punch'" @submitted="onSubmitted" />
+			<RequestForm v-else :employee="session.employee" :date="sheetDate" @submitted="onSubmitted" />
 		</SideSheet>
 	</div>
 </template>
@@ -87,6 +88,7 @@ import RecentRequests from "@/components/attendance/RecentRequests.vue"
 import { useAttendanceRequests } from "@/data/attendanceRequests"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import RequestForm from "@/components/attendance/RequestForm.vue"
+import PunchRequestForm from "@/components/attendance/PunchRequestForm.vue"
 import TeamAttendance from "@/components/attendance/TeamAttendance.vue"
 import Button from "@/components/ui/Button.vue"
 
@@ -168,11 +170,14 @@ const kpis = computed(() => [
 // Request side-sheet (fix-a-punch / request-this-day).
 const sheetOpen = ref(false)
 const sheetDate = ref("")
+const sheetMode = ref("punch") // 'punch' = fix-a-punch (IN/OUT), 'day' = WFH/On-Duty request
 function emitFix() {
+	sheetMode.value = "punch"
 	sheetDate.value = ""
 	sheetOpen.value = true
 }
 function onRequestDay(date) {
+	sheetMode.value = "day"
 	sheetDate.value = date
 	sheetOpen.value = true
 }
