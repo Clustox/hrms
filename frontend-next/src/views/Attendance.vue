@@ -22,6 +22,7 @@
 			</div>
 		</section>
 
+		<template v-if="scope === 'Mine'">
 		<!-- month switcher -->
 		<div class="flex items-center gap-3">
 			<button data-testid="prev-month" aria-label="Previous month" class="w-9 h-9 rounded-control border border-line-control bg-surface flex items-center justify-center active:scale-95" @click="shift(-1)">
@@ -61,6 +62,9 @@
 		<TimesheetTable :rows="rows" :filename="csvName" />
 
 		<RecentRequests :rows="recentReq.rows.value" />
+		</template>
+
+		<TeamAttendance v-else :fromDate="monthFrom" :toDate="monthTo" />
 
 		<SideSheet :open="sheetOpen" title="New request" @close="sheetOpen = false">
 			<RequestForm :employee="session.employee" :date="sheetDate" @submitted="onSubmitted" />
@@ -83,6 +87,7 @@ import RecentRequests from "@/components/attendance/RecentRequests.vue"
 import { useAttendanceRequests } from "@/data/attendanceRequests"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import RequestForm from "@/components/attendance/RequestForm.vue"
+import TeamAttendance from "@/components/attendance/TeamAttendance.vue"
 import Button from "@/components/ui/Button.vue"
 
 const session = useSessionStore()
@@ -151,6 +156,8 @@ const summary = computed(() => {
 	return attendanceSummary(rows.value, workingDaysBetween(from, to, holidayDates.value))
 })
 const csvName = computed(() => `attendance-${viewYear.value}-${String(viewMonth0.value + 1).padStart(2, "0")}`)
+const monthFrom = computed(() => iso(new Date(viewYear.value, viewMonth0.value, 1)))
+const monthTo = computed(() => iso(new Date(viewYear.value, viewMonth0.value + 1, 0)))
 const kpis = computed(() => [
 	{ label: "Present", value: summary.value.present },
 	{ label: "Absent", value: summary.value.absent },

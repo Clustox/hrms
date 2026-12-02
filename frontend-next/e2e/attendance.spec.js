@@ -82,3 +82,27 @@ test("fix a punch opens the side-sheet and submits an attendance request", async
 	await expect(page.locator("body")).toContainText("Request submitted")
 	await expect(page.locator('[data-testid="req-submit"]')).toHaveCount(0)
 })
+
+test("team view lists reports and drills into a member's timesheet", async ({ page }) => {
+	await mockApi(page, {
+		...base,
+		"hrms.api.has_subordinates": true,
+		"hrms.api.get_timesheet_overview": [{ employee: "CT-2", employee_name: "Rep One", present: 18 }],
+		"hrms.api.get_team_member_attendance_timesheet": [
+			{ attendance_date: today, in_time: today + " 09:00:00", out_time: today + " 18:00:00", working_hours: 9, status: "Present" },
+		],
+	})
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="attendance"]')
+	await page.getByRole("button", { name: "Team", exact: true }).click()
+	await expect(page.locator('[data-testid="team-row"]')).toHaveCount(1)
+	await page.locator('[data-testid="team-row"]').first().click()
+	await expect(page.locator('[data-testid="timesheet"]')).toBeVisible()
+})
+
+test("non-manager cannot open the Team view", async ({ page }) => {
+	await mockApi(page, { ...base, "hrms.api.has_subordinates": false })
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="attendance"]')
+	await expect(page.getByRole("button", { name: "Team", exact: true })).toBeDisabled()
+})
