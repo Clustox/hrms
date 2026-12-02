@@ -53,7 +53,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue"
+import { ref, computed, watch, onMounted } from "vue"
 import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
 import { leaveRequestSummary } from "@/utils/leave"
@@ -77,6 +77,17 @@ const pending = ref(false)
 // default to the first leave type once balances arrive
 watch(types, (t) => { if (!leaveType.value && t.length) leaveType.value = t[0] }, { immediate: true })
 
+// Leave Approver is mandatory on Leave Application — resolve the employee's approver
+// (same endpoint the Desk/old form uses) and send it with the request.
+const leaveApprover = ref("")
+onMounted(async () => {
+	if (!props.employee) return
+	try {
+		const d = await call("hrms.api.get_leave_approval_details", { employee: props.employee })
+		leaveApprover.value = (d && d.leave_approver) || ""
+	} catch (e) {}
+})
+
 const balance = computed(() => Number(props.balanceMap[leaveType.value]?.balance_leaves) || 0)
 const isHalf = computed(() => !!from.value && from.value === to.value && halfChoice.value !== "Full")
 const summary = computed(() =>
@@ -97,6 +108,7 @@ async function submit() {
 				leave_type: leaveType.value,
 				from_date: from.value,
 				to_date: to.value,
+				leave_approver: leaveApprover.value || undefined,
 				half_day: isHalf.value ? 1 : 0,
 				half_day_date: isHalf.value ? from.value : null,
 				half_day_session: isHalf.value ? (halfChoice.value === "First half" ? "First Half" : "Second Half") : null,

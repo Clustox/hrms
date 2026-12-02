@@ -12,6 +12,7 @@ const base = {
 		{ name: "LV1", leave_type: "Annual Leave", from_date: "2026-11-10", to_date: "2026-11-12", total_leave_days: 3, status: "Approved" },
 	],
 	"hrms.api.get_holidays_for_employee": [],
+	"hrms.api.get_leave_approval_details": { leave_approver: "mgr@x.com", leave_approver_name: "Manager", department_approvers: [] },
 }
 
 test("leave screen shows balances + recent leaves and submits a request", async ({ page }) => {

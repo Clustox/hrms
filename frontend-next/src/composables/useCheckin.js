@@ -8,6 +8,19 @@ function frappeNow() {
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
+// HR Settings may require lat/long on every check-in (geolocation tracking). Best-effort
+// capture; if it's unavailable the backend returns a clear message we surface.
+function getPosition() {
+	return new Promise((resolve) => {
+		if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null)
+		navigator.geolocation.getCurrentPosition(
+			(p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+			() => resolve(null),
+			{ timeout: 8000, maximumAge: 60000 }
+		)
+	})
+}
+
 // Check-in state is derived from TODAY's timesheet row only, so a forgotten IN from a
 // previous day never reads as "still checked in" (the 24h-stale bug). On toggle the
 // optimistic state ALSO carries the check-in time, so the shift clock starts ticking
@@ -43,10 +56,18 @@ export function useCheckin({ timesheet, employee, todayISO, reload }) {
 		optimistic.value = goingIn
 		optimisticTime.value = goingIn ? stamp : null
 		pending.value = true
+		const pos = await getPosition()
 		let created
 		try {
 			created = await call("frappe.client.insert", {
-				doc: { doctype: "Employee Checkin", employee: employee.value, log_type: goingIn ? "IN" : "OUT", time: stamp },
+				doc: {
+					doctype: "Employee Checkin",
+					employee: employee.value,
+					log_type: goingIn ? "IN" : "OUT",
+					time: stamp,
+					latitude: pos ? pos.latitude : undefined,
+					longitude: pos ? pos.longitude : undefined,
+				},
 			})
 		} catch (e) {
 			optimistic.value = null

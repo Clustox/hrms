@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test"
 import { mockApi } from "./_mock.js"
 
+// Check-in captures GPS (HR Settings may require it); grant it for the suite.
+test.use({ geolocation: { latitude: 31.5308671, longitude: 74.3241873 }, permissions: ["geolocation"] })
+
 const emp = {
 	"hrms.api.get_current_employee_info": { name: "CT-1", employee_name: "Hamad Rana", user_id: "h@x" },
 	"hrms.api.has_subordinates": false,
