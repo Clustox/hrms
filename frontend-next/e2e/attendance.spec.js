@@ -26,3 +26,19 @@ test("attendance screen shows KPI strip + calendar and switches month", async ({
 
 	await expect(page.locator("body")).not.toContainText("Frappe HR")
 })
+
+test("selecting a day shows its timeline; an empty day offers to request attendance", async ({ page }) => {
+	await mockApi(page, base)
+	await page.goto("/attendance")
+	await page.waitForSelector('[data-testid="attendance"]')
+
+	// today has a record -> timeline with check-in
+	await page.locator(`[data-date="${today}"]`).click()
+	await expect(page.locator('[data-testid="selected-day"]')).toContainText("Check-in")
+
+	// a day with no record -> request button
+	const first = today.slice(0, 8) + "01"
+	const emptyDay = first === today ? today.slice(0, 8) + "02" : first
+	await page.locator(`[data-date="${emptyDay}"]`).click()
+	await expect(page.locator('[data-testid="request-day-btn"]')).toBeVisible()
+})

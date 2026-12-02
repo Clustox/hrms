@@ -50,6 +50,13 @@
 			:selected="selectedDate"
 			@select="selectedDate = $event"
 		/>
+
+		<SelectedDayPanel
+			v-if="selectedDate"
+			:date="selectedDate"
+			:row="rowsByDate[selectedDate] || null"
+			@request-day="onRequestDay"
+		/>
 	</div>
 </template>
 
@@ -62,6 +69,7 @@ import { workingDaysBetween } from "@/utils/workingDays"
 import { fmtDuration } from "@/utils/time"
 import { mountProbe } from "@/dev/mountProbe"
 import MonthCalendar from "@/components/attendance/MonthCalendar.vue"
+import SelectedDayPanel from "@/components/attendance/SelectedDayPanel.vue"
 import Button from "@/components/ui/Button.vue"
 
 const session = useSessionStore()
@@ -132,8 +140,12 @@ const kpis = computed(() => [
 	{ label: "Avg hours", value: fmtDuration(summary.value.avgHours * 3600) },
 ])
 
-// "Fix a punch" opens the request side-sheet (built in Task 8); placeholder emit for now.
+// The request side-sheet is built in Task 8; these hold the intent until then.
+const requestDate = ref("")
 function emitFix() {
-	/* wired in Task 8 */
+	requestDate.value = ""
+}
+function onRequestDay(date) {
+	requestDate.value = date
 }
 </script>
