@@ -37,6 +37,7 @@ import { ref, computed, watch } from "vue"
 import { useSessionStore } from "@/stores/session"
 import { useDoctypeFields } from "@/composables/useDoctypeFields"
 import { getDoc, getDocPermissions, saveDoc, submitDoc, cancelDoc, withdrawDraft } from "@/data/doc"
+import { coerceOut } from "@/utils/docValues"
 import { toastBus } from "@/data/toastBus"
 import DocForm from "@/components/doc/DocForm.vue"
 import Card from "@/components/ui/Card.vue"
@@ -84,16 +85,33 @@ const statusTone = computed(
 )
 const isOwner = computed(() => doc.value.employee && doc.value.employee === session.employee)
 
+// The status-field lifecycle (Approve/Reject/Withdraw via a `status` select) only
+// applies to doctypes whose approval IS the `status` field. Expense Claim uses a
+// different field (approval_status / a custom workflow), so it is view-only here —
+// matching the plan (Expense Claim detail renders read-only).
+const STATUS_LIFECYCLE = ["Leave Application", "Attendance Request"]
+const isStatusLifecycle = computed(() => STATUS_LIFECYCLE.includes(props.doctype))
+
 // Editable form fields: skip the raw status Select and meta-read-only fields
 // (the status badge shows status; approvers act via the buttons below).
 const formFields = computed(() => fields.value.filter((f) => f.fieldname !== "status" && !f.read_only))
 
 // Only the owner edits their own pending draft. An approver/HR views read-only and
 // acts via Approve/Reject/Cancel (matches the old app's setFormReadOnly for approvers).
-const canEdit = computed(() => isOwner.value && !!perms.value.write && docstatus.value === 0 && statusText.value !== "Cancelled")
-const canWithdraw = computed(() => isOwner.value && docstatus.value === 0 && statusText.value !== "Cancelled")
+const canEdit = computed(
+	() => isStatusLifecycle.value && isOwner.value && !!perms.value.write && docstatus.value === 0 && statusText.value !== "Cancelled"
+)
+const canWithdraw = computed(
+	() => isStatusLifecycle.value && isOwner.value && docstatus.value === 0 && statusText.value !== "Cancelled"
+)
 const canDecide = computed(
-	() => !isOwner.value && !!perms.value.submit && docstatus.value === 0 && (statusText.value || "Pending") !== "Rejected" && statusText.value !== "Cancelled"
+	() =>
+		isStatusLifecycle.value &&
+		!isOwner.value &&
+		!!perms.value.submit &&
+		docstatus.value === 0 &&
+		(statusText.value || "Pending") !== "Rejected" &&
+		statusText.value !== "Cancelled"
 )
 const canCancelApproved = computed(() => !!perms.value.cancel && docstatus.value === 1)
 
@@ -112,10 +130,13 @@ async function run(fn, successMsg) {
 	}
 }
 
+// Change detection is on the raw control values; the value SENT is coerced to the
+// shape Frappe expects (Check->0/1, empty Link/Select/Date->null, numbers), so an
+// edited field saves correctly instead of as "", a boolean, or a numeric string.
 function changedFields() {
 	const out = {}
 	for (const f of formFields.value) {
-		if (model.value[f.fieldname] !== doc.value[f.fieldname]) out[f.fieldname] = model.value[f.fieldname]
+		if (model.value[f.fieldname] !== doc.value[f.fieldname]) out[f.fieldname] = coerceOut(f, model.value[f.fieldname])
 	}
 	return out
 }

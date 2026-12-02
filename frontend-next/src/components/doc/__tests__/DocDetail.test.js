@@ -12,17 +12,22 @@ vi.mock("@/data/doc", () => ({
 	withdrawDraft: vi.fn().mockResolvedValue(null),
 }))
 vi.mock("@/composables/useDoctypeFields", () => ({
-	useDoctypeFields: () => ({ load: vi.fn().mockResolvedValue([{ fieldname: "leave_type", fieldtype: "Data", label: "Type" }]) }),
+	useDoctypeFields: () => ({
+		load: vi.fn().mockResolvedValue([
+			{ fieldname: "leave_type", fieldtype: "Data", label: "Type" },
+			{ fieldname: "half_day", fieldtype: "Check", label: "Half day" },
+		]),
+	}),
 	fieldConfig: () => ({ create: null, relabel: {}, reqd: [], defaults: {}, order: [] }),
 }))
 
 import { getDoc, getDocPermissions, saveDoc, submitDoc, cancelDoc, withdrawDraft } from "@/data/doc"
 import DocDetail from "@/components/doc/DocDetail.vue"
 
-async function render({ doc, perms }) {
+async function render({ doc, perms, doctype = "Leave Application" }) {
 	getDoc.mockResolvedValue(doc)
 	getDocPermissions.mockResolvedValue(perms)
-	const w = mount(DocDetail, { props: { doctype: "Leave Application", name: doc.name } })
+	const w = mount(DocDetail, { props: { doctype, name: doc.name } })
 	await flushPromises()
 	return w
 }
@@ -63,6 +68,30 @@ describe("DocDetail", () => {
 		await w.find('[data-testid="docdetail-reject"]').trigger("click")
 		await flushPromises()
 		expect(saveDoc).toHaveBeenCalledWith("Leave Application", "LV2", { status: "Rejected" })
+	})
+
+	it("owner edit sends coerced values (Check -> 1, not boolean true)", async () => {
+		const w = await render({
+			doc: { doctype: "Leave Application", name: "LV4", employee: "CT-1", docstatus: 0, status: "Open" },
+			perms: { read: 1, write: 1, submit: 0, cancel: 0 },
+		})
+		// toggle the Half day checkbox then save (save is a form submit)
+		await w.find('input[type="checkbox"]').setValue(true)
+		await flushPromises()
+		await w.find("form").trigger("submit.prevent")
+		await flushPromises()
+		expect(saveDoc).toHaveBeenCalledWith("Leave Application", "LV4", { half_day: 1 })
+	})
+
+	it("Expense Claim detail is view-only: no Withdraw/Save/Approve (not status-lifecycle)", async () => {
+		const w = await render({
+			doctype: "Expense Claim",
+			doc: { doctype: "Expense Claim", name: "EXP1", employee: "CT-1", docstatus: 0, approval_status: "Draft" },
+			perms: { read: 1, write: 1, submit: 1, cancel: 0 },
+		})
+		expect(w.find('[data-testid="docdetail-withdraw"]').exists()).toBe(false)
+		expect(w.find('[data-testid="docdetail-save"]').exists()).toBe(false)
+		expect(w.find('[data-testid="docdetail-approve"]').exists()).toBe(false)
 	})
 
 	it("approved doc (docstatus 1): read-only, Cancel only with cancel perm", async () => {
