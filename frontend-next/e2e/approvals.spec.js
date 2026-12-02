@@ -40,3 +40,15 @@ test("partial failure keeps the failed row and reports the result", async ({ pag
 	await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(1)
 	await expect(page.locator("body")).toContainText("couldn't be processed")
 })
+
+test("switching the type filter clears any selection (no acting on hidden rows)", async ({ page }) => {
+	await mockApi(page, { ...base, "hrms.api.get_pending_approvals": two })
+	await page.goto("/approvals")
+	await page.waitForSelector('[data-testid="approvals"]')
+
+	await page.locator('[data-testid="select-all"]').click()
+	await expect(page.locator('[data-testid="bulk-bar"]')).toBeVisible()
+
+	await page.getByRole("button", { name: "Leave", exact: true }).click()
+	await expect(page.locator('[data-testid="bulk-bar"]')).toHaveCount(0)
+})

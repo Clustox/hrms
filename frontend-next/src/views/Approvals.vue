@@ -64,7 +64,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue"
+import { ref, computed, onMounted, watch } from "vue"
 import { useApprovals } from "@/data/approvals"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
@@ -87,6 +87,11 @@ const filtered = computed(() =>
 )
 
 const selected = ref([])
+// Clear the selection when the type filter changes, so a bulk action can never act on
+// rows the user can no longer see.
+watch(filter, () => {
+	selected.value = []
+})
 const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every((r) => selected.value.includes(r.id)))
 function toggle(id) {
 	selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id]
