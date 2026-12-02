@@ -9,7 +9,7 @@
 			@update:model-value="(v) => update(f, v)"
 		/>
 		<div v-if="!readOnly" class="col-span-full pt-1">
-			<Button type="submit" variant="solid" class="w-full" data-testid="docform-submit" :disabled="pending">
+			<Button type="submit" variant="solid" class="w-full" :data-testid="submitTestid" :disabled="pending">
 				{{ submitLabel }}
 			</Button>
 		</div>
@@ -27,6 +27,7 @@ const props = defineProps({
 	modelValue: { type: Object, default: () => ({}) },
 	readOnly: { type: Boolean, default: false },
 	submitLabel: { type: String, default: "Submit" },
+	submitTestid: { type: String, default: "docform-submit" },
 	pending: { type: Boolean, default: false },
 })
 const emit = defineEmits(["update:modelValue", "submit"])
