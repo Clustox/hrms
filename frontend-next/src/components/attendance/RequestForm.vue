@@ -26,10 +26,14 @@ import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
 import Button from "@/components/ui/Button.vue"
 
-const props = defineProps({ employee: { type: String, default: "" }, date: { type: String, default: "" } })
+const props = defineProps({
+	employee: { type: String, default: "" },
+	date: { type: String, default: "" },
+	defaultReason: { type: String, default: "Missed Punch" },
+})
 const emit = defineEmits(["submitted"])
 
-const reason = ref("Missed Punch")
+const reason = ref(props.defaultReason)
 const date = ref(props.date || "")
 const explanation = ref("")
 const pending = ref(false)

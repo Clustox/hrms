@@ -1,8 +1,67 @@
 <template>
-	<div class="p-7 max-w-[1280px] mx-auto" data-testid="wfh">
-		<h1 class="font-display text-4xl font-semibold tracking-tight">{{ $route.meta.title }}</h1>
-		<p class="text-ink-soft mt-2">Coming up.</p>
+	<div class="p-7 max-w-[1280px] mx-auto flex flex-col gap-5" data-testid="wfh">
+		<section class="flex justify-between items-end flex-wrap gap-4">
+			<div class="flex flex-col gap-1.5">
+				<h1 class="font-display text-4xl font-semibold tracking-tight">Work from home</h1>
+				<p class="text-[15px] text-ink-soft">Request and track your WFH days</p>
+			</div>
+			<Button variant="solid" @click="sheetOpen = true">
+				<template #prefix><span class="text-lg leading-none">+</span></template>Request WFH
+			</Button>
+		</section>
+
+		<Card class="p-5 flex flex-col gap-3">
+			<span class="font-semibold">Your requests</span>
+			<div class="flex flex-col">
+				<div v-for="r in requests.data.value || []" :key="r.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="wfh-item">
+					<div class="flex flex-col min-w-0">
+						<span class="text-sm font-medium truncate">{{ r.from_date }}<span v-if="r.to_date !== r.from_date"> – {{ r.to_date }}</span></span>
+						<span class="text-xs text-ink-soft truncate">{{ r.explanation || "Work from home" }}</span>
+					</div>
+					<Pill :tone="tone(r.status)">{{ r.status || "Pending" }}</Pill>
+				</div>
+				<EmptyState v-if="!(requests.data.value || []).length">No WFH requests yet.</EmptyState>
+			</div>
+		</Card>
+
+		<SideSheet :open="sheetOpen" title="Request work from home" @close="sheetOpen = false">
+			<RequestForm :employee="session.employee" defaultReason="Work From Home" @submitted="onSubmitted" />
+		</SideSheet>
 	</div>
 </template>
 
-<script setup></script>
+<script setup>
+import { ref, onMounted, watch } from "vue"
+import { useResource } from "@/data/useResource"
+import { useSessionStore } from "@/stores/session"
+import { mountProbe } from "@/dev/mountProbe"
+import Card from "@/components/ui/Card.vue"
+import Button from "@/components/ui/Button.vue"
+import Pill from "@/components/ui/Pill.vue"
+import EmptyState from "@/components/ui/EmptyState.vue"
+import SideSheet from "@/components/overlay/SideSheet.vue"
+import RequestForm from "@/components/attendance/RequestForm.vue"
+
+const session = useSessionStore()
+const sheetOpen = ref(false)
+const requests = useResource({ url: "frappe.client.get_list" })
+
+function load() {
+	if (!session.employee) return
+	requests.fetch({
+		doctype: "Attendance Request",
+		filters: JSON.stringify({ employee: session.employee, reason: "Work From Home" }),
+		fields: JSON.stringify(["name", "from_date", "to_date", "status", "explanation"]),
+		order_by: "creation desc",
+		limit_page_length: 10,
+	})
+}
+onMounted(() => mountProbe("wfh"))
+watch(() => session.employee, load, { immediate: true })
+
+const tone = (s) => ({ Approved: "success", Pending: "info", Rejected: "neutral" }[s] || "info")
+function onSubmitted() {
+	sheetOpen.value = false
+	load()
+}
+</script>
