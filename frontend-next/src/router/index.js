@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory } from "vue-router"
 import { useUiStore } from "@/stores/ui"
 
-// Served at / in dev (vite) and at /hrms-next by Frappe in the dev preview / cutover.
-const base = import.meta.env.DEV ? "/" : "/hrms-next"
+// Served at / under vite dev, and at /hrms_next by Frappe (www page name = file name).
+const base = import.meta.env.DEV ? "/" : "/hrms_next"
 
 const routes = [
 	{ path: "/", redirect: "/home" },
