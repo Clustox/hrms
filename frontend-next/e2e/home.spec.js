@@ -2,7 +2,10 @@ import { test, expect } from "@playwright/test"
 import { mockApi } from "./_mock.js"
 
 function today() {
-	return new Date().toISOString().slice(0, 10)
+	// LOCAL calendar day — must match the app's local date (not UTC), or the "today" row
+	// won't line up with the shift card near the UTC midnight boundary.
+	const d = new Date()
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
 const base = {

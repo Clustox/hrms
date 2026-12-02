@@ -27,6 +27,12 @@
 		<SideSheet :open="sheetOpen" title="New expense" @close="sheetOpen = false">
 			<form class="flex flex-col gap-4" @submit.prevent="submit">
 				<label class="flex flex-col gap-1.5">
+					<span class="text-sm font-medium">Expense type</span>
+					<select v-model="form.type" data-testid="exp-type" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
+						<option v-for="t in expenseTypes.data.value || []" :key="t.name" :value="t.name">{{ t.name }}</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1.5">
 					<span class="text-sm font-medium">Purpose</span>
 					<input v-model="form.purpose" data-testid="exp-purpose" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
 				</label>
@@ -38,7 +44,7 @@
 					<span class="text-sm font-medium">Date</span>
 					<input v-model="form.date" type="date" data-testid="exp-date" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
 				</label>
-				<Button type="submit" variant="solid" data-testid="exp-submit" :disabled="pending || !form.amount || !form.date">Submit claim</Button>
+				<Button type="submit" variant="solid" data-testid="exp-submit" :disabled="pending || !form.type || !form.amount || !form.date">Submit claim</Button>
 			</form>
 		</SideSheet>
 	</div>
@@ -61,7 +67,8 @@ const session = useSessionStore()
 const sheetOpen = ref(false)
 const pending = ref(false)
 const claims = useResource({ url: "frappe.client.get_list" })
-const form = reactive({ purpose: "", amount: null, date: "" })
+const expenseTypes = useResource({ url: "frappe.client.get_list" })
+const form = reactive({ type: "", purpose: "", amount: null, date: "" })
 
 function load() {
 	if (!session.employee) return
@@ -72,6 +79,11 @@ function load() {
 		order_by: "creation desc",
 		limit_page_length: 10,
 	})
+	expenseTypes
+		.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
+		.then(() => {
+			if (!form.type && (expenseTypes.data.value || []).length) form.type = expenseTypes.data.value[0].name
+		})
 }
 onMounted(() => mountProbe("expenses"))
 watch(() => session.employee, load, { immediate: true })
@@ -80,7 +92,7 @@ const fmtAmount = (n) => (Number(n) || 0).toLocaleString("en-US")
 const tone = (s) => ({ Approved: "success", Submitted: "info", Pending: "info", Rejected: "neutral", Paid: "success" }[s] || "neutral")
 
 async function submit() {
-	if (pending.value || !form.amount || !form.date) return
+	if (pending.value || !form.type || !form.amount || !form.date) return
 	pending.value = true
 	try {
 		await call("frappe.client.insert", {
@@ -89,7 +101,15 @@ async function submit() {
 				employee: session.employee,
 				company: session.company,
 				posting_date: form.date,
-				expenses: [{ expense_date: form.date, amount: form.amount, sanctioned_amount: form.amount, description: form.purpose }],
+				expenses: [
+					{
+						expense_type: form.type,
+						expense_date: form.date,
+						amount: form.amount,
+						sanctioned_amount: form.amount,
+						description: form.purpose,
+					},
+				],
 			},
 		})
 		toastBus.emit({ type: "success", message: "Expense claim submitted" })

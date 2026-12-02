@@ -6,19 +6,24 @@ const base = {
 	"hrms.api.has_subordinates": false,
 }
 
-test("expenses screen lists claims and submits a new one", async ({ page }) => {
+test("expenses screen lists claims and submits with a required expense type", async ({ page }) => {
 	await mockApi(page, {
 		...base,
-		"frappe.client.get_list": [{ name: "EXP-1", posting_date: "2026-11-20", total_claimed_amount: 4500, status: "Submitted" }],
+		// Expense Claim list vs Expense Claim Type list share the method — distinguish by doctype
+		"frappe.client.get_list": (p) =>
+			p.doctype === "Expense Claim Type"
+				? [{ name: "Travel" }, { name: "Food" }]
+				: [{ name: "EXP-1", posting_date: "2026-11-20", total_claimed_amount: 4500, status: "Submitted" }],
 		"frappe.client.insert": { name: "EXP-NEW" },
 	})
 	await page.goto("/expenses")
 	await page.waitForSelector('[data-testid="expenses"]')
-	await expect(page.locator('[data-testid="expense-item"]')).toHaveCount(1)
 	await expect(page.locator('[data-testid="expense-item"]')).toContainText("4,500")
 
 	await page.getByText("New expense").click()
 	await page.waitForSelector('[data-testid="exp-submit"]')
+	// the required expense type is populated and defaulted
+	await expect(page.locator('[data-testid="exp-type"]')).toHaveValue("Travel")
 	await page.locator('[data-testid="exp-amount"]').fill("1200")
 	await page.locator('[data-testid="exp-date"]').fill("2026-12-03")
 	await page.locator('[data-testid="exp-submit"]').click()

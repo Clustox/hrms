@@ -31,9 +31,9 @@
 			<h2 class="text-base font-semibold">Who to ask</h2>
 			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
 				<Card v-for="c in hub.contacts || []" :key="c.name" class="p-4 flex items-center gap-3" data-testid="contact">
-					<Avatar :name="c.contact_name || c.title" size="md" />
+					<Avatar :name="c.person_name" size="md" />
 					<div class="flex flex-col min-w-0">
-						<span class="text-sm font-semibold truncate">{{ c.contact_name || c.title }}</span>
+						<span class="text-sm font-semibold truncate">{{ c.person_name }}</span>
 						<span class="text-xs text-ink-soft truncate">{{ c.role }}<span v-if="c.department"> · {{ c.department }}</span></span>
 					</div>
 				</Card>

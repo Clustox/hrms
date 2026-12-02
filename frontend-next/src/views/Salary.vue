@@ -54,6 +54,8 @@ const period = (s) =>
 	s.start_date
 		? new Date(s.start_date + "T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
 		: s.name
+// No explicit format → the site's default Salary Slip print format (a named "Salary Slip"
+// format may not exist in every instance).
 const pdfUrl = (name) =>
-	`/api/method/frappe.utils.print_format.download_pdf?doctype=Salary%20Slip&name=${encodeURIComponent(name)}&format=Salary%20Slip&no_letterhead=0`
+	`/api/method/frappe.utils.print_format.download_pdf?doctype=Salary%20Slip&name=${encodeURIComponent(name)}&no_letterhead=0`
 </script>

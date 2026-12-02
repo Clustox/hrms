@@ -3,7 +3,6 @@
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Reason</span>
 			<select v-model="reason" data-testid="req-reason" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
-				<option>Missed Punch</option>
 				<option>Work From Home</option>
 				<option>On Duty</option>
 			</select>
@@ -29,7 +28,7 @@ import Button from "@/components/ui/Button.vue"
 const props = defineProps({
 	employee: { type: String, default: "" },
 	date: { type: String, default: "" },
-	defaultReason: { type: String, default: "Missed Punch" },
+	defaultReason: { type: String, default: "On Duty" },
 })
 const emit = defineEmits(["submitted"])
 

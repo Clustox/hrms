@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test"
 import { mockApi } from "./_mock.js"
 
-const today = new Date().toISOString().slice(0, 10)
+const _d = new Date()
+const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`
 
 export const base = {
 	"hrms.api.get_current_employee_info": { name: "CT-1", employee_name: "Hamad Rana", user_id: "h@x" },

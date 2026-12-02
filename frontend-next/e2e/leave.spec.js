@@ -40,4 +40,6 @@ test("an over-balance request offers leave without pay", async ({ page }) => {
 	await page.locator('[data-testid="leave-from"]').fill("2026-12-07")
 	await page.locator('[data-testid="leave-to"]').fill("2026-12-11")
 	await expect(page.locator('[data-testid="over-balance"]')).toBeVisible()
+	// over-balance cannot be submitted (no fake LWOP)
+	await expect(page.locator('[data-testid="leave-submit"]')).toBeDisabled()
 })

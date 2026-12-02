@@ -37,14 +37,13 @@
 			<div class="flex justify-between"><span class="text-ink-soft">Balance after</span><span class="font-semibold tnum">{{ summary.balanceAfter }}</span></div>
 		</div>
 
-		<div v-if="summary.over" class="rounded-card bg-warn-bg text-warn-ink p-3 flex flex-col gap-2 text-sm" data-testid="over-balance">
-			<span>This is more than your {{ leaveType }} balance.</span>
-			<label class="flex items-center gap-2"><input v-model="lwop" type="checkbox" data-testid="lwop" /> Use leave without pay for the excess</label>
+		<div v-if="summary.over" class="rounded-card bg-warn-bg text-warn-ink p-3 text-sm" data-testid="over-balance">
+			This is more than your {{ leaveType }} balance. Pick a shorter range, or choose a "Leave Without Pay" type if your company has one.
 		</div>
 
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Reason <span class="text-ink-label font-normal">(optional)</span></span>
-			<textarea v-model="reason" rows="3" class="p-3 rounded-control border border-line-control bg-surface text-sm" />
+			<textarea v-model="reason" rows="3" placeholder="Shared with your approver" class="p-3 rounded-control border border-line-control bg-surface text-sm" />
 		</label>
 
 		<Button type="submit" variant="solid" data-testid="leave-submit" :disabled="!canSubmit">
@@ -72,7 +71,6 @@ const leaveType = ref("")
 const from = ref("")
 const to = ref("")
 const halfChoice = ref("Full")
-const lwop = ref(false)
 const reason = ref("")
 const pending = ref(false)
 
@@ -84,7 +82,9 @@ const isHalf = computed(() => !!from.value && from.value === to.value && halfCho
 const summary = computed(() =>
 	leaveRequestSummary({ from: from.value, to: to.value, holidays: props.holidays, balance: balance.value, halfDay: isHalf.value })
 )
-const canSubmit = computed(() => !pending.value && leaveType.value && from.value && to.value && to.value >= from.value && (!summary.value.over || lwop.value))
+// You can't request more than your balance in a given type (ERPNext rejects it); the
+// over-balance path needs a dedicated Leave Without Pay leave type, chosen above.
+const canSubmit = computed(() => !pending.value && leaveType.value && from.value && to.value && to.value >= from.value && !summary.value.over)
 
 async function submit() {
 	if (!canSubmit.value) return
@@ -100,8 +100,8 @@ async function submit() {
 				half_day: isHalf.value ? 1 : 0,
 				half_day_date: isHalf.value ? from.value : null,
 				half_day_session: isHalf.value ? (halfChoice.value === "First half" ? "First Half" : "Second Half") : null,
-				description: reason.value,
-				leave_without_pay: summary.value.over && lwop.value ? 1 : 0,
+				// description is required on Leave Application; fall back to a sensible default
+				description: reason.value.trim() || `${leaveType.value} request`,
 			},
 		})
 		toastBus.emit({ type: "success", message: "Leave request submitted" })

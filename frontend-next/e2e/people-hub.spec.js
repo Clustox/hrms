@@ -9,7 +9,7 @@ test("people hub renders policies, processes and contacts", async ({ page }) => 
 			settings: { tagline: "Everything you need" },
 			policies: [{ name: "P1", title: "Leave Policy", summary: "How leave works" }],
 			processes: [{ name: "PR1", title: "Onboarding", summary: "Your first week" }],
-			contacts: [{ name: "C1", contact_name: "Faryal Butt", role: "HR Lead", department: "People" }],
+			contacts: [{ name: "C1", person_name: "Faryal Butt", role: "HR Lead", department: "People" }],
 		},
 	})
 	await page.goto("/people-hub")
