@@ -8,6 +8,13 @@ const routes = [
 	{ path: "/", redirect: "/home" },
 	{ path: "/home", name: "Home", component: () => import("@/views/Home.vue"), meta: { title: "Home" } },
 	{ path: "/attendance", name: "Attendance", component: () => import("@/views/Attendance.vue"), meta: { title: "Attendance" } },
+	{ path: "/leaves", name: "Leaves", component: () => import("@/views/Leave.vue"), meta: { title: "Leaves" } },
+	{ path: "/wfh", name: "WFH", component: () => import("@/views/Wfh.vue"), meta: { title: "Work from home" } },
+	{ path: "/expenses", name: "Expenses", component: () => import("@/views/Expenses.vue"), meta: { title: "Expenses" } },
+	{ path: "/salary", name: "Salary", component: () => import("@/views/Salary.vue"), meta: { title: "Salary" } },
+	{ path: "/people-hub", name: "PeopleHub", component: () => import("@/views/PeopleHub.vue"), meta: { title: "People Hub" } },
+	{ path: "/profile", name: "Profile", component: () => import("@/views/Profile.vue"), meta: { title: "Profile" } },
+	{ path: "/notifications", name: "Notifications", component: () => import("@/views/Notifications.vue"), meta: { title: "Notifications" } },
 	{ path: "/approvals", name: "Approvals", component: () => import("@/views/Approvals.vue"), meta: { title: "Approvals" } },
 	{
 		path: "/invalid-employee",
