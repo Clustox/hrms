@@ -101,6 +101,7 @@ async function submit() {
 				employee: session.employee,
 				company: session.company,
 				posting_date: form.date,
+				exchange_rate: 1,
 				expenses: [
 					{
 						expense_type: form.type,
