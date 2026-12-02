@@ -16,7 +16,7 @@
 			</div>
 			<div class="flex items-center gap-2">
 				<span
-					v-if="clock.checkedIn.value"
+					v-if="checkin.isCheckedIn.value"
 					data-testid="status-chip"
 					class="flex items-center gap-2 h-[34px] px-3 rounded-full bg-accent-soft text-accent-soft-ink text-[13px] font-medium"
 				>
@@ -38,7 +38,15 @@
 						<span class="font-display text-[52px] font-semibold leading-none tnum">{{ clock.clock.value }}</span>
 						<span class="text-sm text-ink-soft">{{ shiftLine }}</span>
 					</div>
-					<slot name="checkin" />
+					<button
+						data-testid="checkin-btn"
+						class="h-[52px] px-5 rounded-button font-semibold text-[15px] flex items-center gap-2.5 active:scale-[0.97] transition-transform disabled:opacity-60"
+						:class="checkin.isCheckedIn.value ? 'border border-line-control bg-surface text-ink' : 'bg-accent text-white'"
+						:disabled="checkin.pending.value"
+						@click="checkin.toggle()"
+					>
+						{{ checkin.isCheckedIn.value ? "Check out" : "Check in" }}
+					</button>
 				</div>
 				<div class="flex flex-col gap-2">
 					<ProgressBar :pct="progress.pct" tone="accent" />
@@ -59,7 +67,7 @@
 				</router-link>
 			</Card>
 
-			<slot name="inbox" />
+			<!-- approvals inbox mounts here in Task 11 -->
 		</section>
 
 		<!-- Stat cards -->
@@ -101,11 +109,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onBeforeUnmount, watch } from "vue"
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { useRouter } from "vue-router"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { useShiftClock } from "@/composables/useShiftClock"
+import { useCheckin } from "@/composables/useCheckin"
 import { shiftProgress, fmtDuration } from "@/utils/time"
 import { workingDaysBetween } from "@/utils/workingDays"
 import { mountProbe } from "@/dev/mountProbe"
@@ -168,6 +177,11 @@ function reactiveCheckin() {
 		},
 	}
 }
+const checkin = useCheckin({
+	timesheet,
+	employee: computed(() => session.employee),
+	todayISO: ref(todayISO),
+})
 const progress = computed(() => shiftProgress(clock.elapsed.value, TARGET))
 const inLabel = computed(() => {
 	const t = todayCheckin.value?.time
