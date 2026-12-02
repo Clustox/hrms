@@ -6,11 +6,12 @@ export function getDoc(doctype, name) {
 	return call("frappe.client.get", { doctype, name })
 }
 
-// frappe.client.get_doc_permissions(doctype, docname) -> { has_permission: {ptype: bool} }.
-// Return the flat permission map (read/write/submit/cancel/delete/...).
+// frappe.client.get_doc_permissions(doctype, docname) -> { permissions: {ptype: bool} }
+// in this Frappe (verified on dev). Older/other builds used `has_permission`; accept
+// either. Return the flat permission map (read/write/submit/cancel/delete/...).
 export async function getDocPermissions(doctype, name) {
 	const res = await call("frappe.client.get_doc_permissions", { doctype, docname: name })
-	return (res && res.has_permission) || {}
+	return (res && (res.permissions || res.has_permission)) || {}
 }
 
 // One set_value call carrying the whole {fieldname: value} change map.

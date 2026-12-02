@@ -17,14 +17,20 @@ describe("doc lifecycle data layer", () => {
 		expect(result).toBe(doc)
 	})
 
-	it("getDocPermissions returns the has_permission map", async () => {
-		call.mockResolvedValue({ has_permission: { read: 1, write: 1, submit: 0 } })
+	it("getDocPermissions returns the permission map (real key is `permissions`)", async () => {
+		// This Frappe returns { permissions: {...} } (verified on dev), not has_permission.
+		call.mockResolvedValue({ permissions: { read: 1, write: 1, submit: 0 } })
 		const perms = await getDocPermissions("Leave Application", "LV1")
 		expect(call).toHaveBeenCalledWith("frappe.client.get_doc_permissions", {
 			doctype: "Leave Application",
 			docname: "LV1",
 		})
 		expect(perms).toEqual({ read: 1, write: 1, submit: 0 })
+	})
+
+	it("getDocPermissions still tolerates a has_permission-shaped response", async () => {
+		call.mockResolvedValue({ has_permission: { read: 1, write: 0 } })
+		expect(await getDocPermissions("Leave Application", "LV1")).toEqual({ read: 1, write: 0 })
 	})
 
 	it("saveDoc sends one set_value with the field map", async () => {
