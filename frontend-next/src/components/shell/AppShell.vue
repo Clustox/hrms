@@ -2,6 +2,7 @@
 	<!-- Bare routes (login, invalid-employee) render without the shell chrome. -->
 	<div v-if="isBare" class="min-h-screen bg-page text-ink font-sans">
 		<router-view />
+		<ToastHost />
 	</div>
 
 	<div v-else class="min-h-screen flex flex-wrap bg-page text-ink font-sans">
@@ -14,6 +15,7 @@
 				</div>
 			</div>
 		</main>
+		<ToastHost />
 	</div>
 </template>
 
@@ -22,6 +24,7 @@ import { computed } from "vue"
 import { useRoute } from "vue-router"
 import Sidebar from "./Sidebar.vue"
 import TopBar from "./TopBar.vue"
+import ToastHost from "@/components/overlay/ToastHost.vue"
 
 const route = useRoute()
 const isBare = computed(() => !!route.meta?.bare)
