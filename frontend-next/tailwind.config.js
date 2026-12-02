@@ -1,7 +1,47 @@
-/** Tokens are mapped to the theme in Task 2; content globs set here. */
+/** Semantic colors map to the CSS-variable tokens (src/styles/tokens.css),
+ *  so a single data-theme flip re-themes everything. No hard-coded hex in components. */
 export default {
 	content: ["./index.html", "./src/**/*.{vue,js}"],
 	darkMode: ["selector", '[data-theme="dark"]'],
-	theme: { extend: {} },
+	theme: {
+		extend: {
+			colors: {
+				page: "var(--bg)",
+				surface: "var(--surface)",
+				raised: "var(--surface-raised)",
+				muted: "var(--fill-muted)",
+				subtle: "var(--fill-subtle)",
+				line: "var(--border-card)",
+				"line-control": "var(--border-control)",
+				"line-divider": "var(--border-divider)",
+				ink: "var(--text-primary)",
+				"ink-nav": "var(--text-nav)",
+				"ink-soft": "var(--text-secondary)",
+				"ink-label": "var(--text-label)",
+				accent: "var(--accent)",
+				"accent-dot": "var(--accent-dot)",
+				"accent-soft": "var(--accent-soft-bg)",
+				"accent-soft-ink": "var(--accent-soft-text)",
+				"warn-bg": "var(--warn-bg)",
+				"warn-ink": "var(--warn-text)",
+				"warn-bar": "var(--warn-bar)",
+				"info-bg": "var(--info-bg)",
+				"info-ink": "var(--info-text)",
+				"info-bar": "var(--info-bar)",
+				"holiday-bg": "var(--holiday-bg)",
+				"holiday-ink": "var(--holiday-text)",
+			},
+			borderRadius: {
+				control: "10px",
+				button: "12px",
+				card: "18px",
+				panel: "20px",
+			},
+			fontFamily: {
+				sans: ["Inter", "system-ui", "sans-serif"],
+				display: ["Space Grotesk", "sans-serif"],
+			},
+		},
+	},
 	plugins: [],
 }
