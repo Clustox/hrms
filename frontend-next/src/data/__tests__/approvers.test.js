@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/data/call", () => ({ call: vi.fn() }))
 import { call } from "@/data/call"
-import { leaveApprover, wfhApprovers } from "@/data/approvers"
+import { leaveApprover, expenseApprover, wfhApprovers } from "@/data/approvers"
 
 beforeEach(() => call.mockReset())
 
@@ -26,6 +26,21 @@ describe("approvers", () => {
 			{ value: "mgr@x.com", label: "Manager Mo" },
 			{ value: "hr@x.com", label: "HR Hana" },
 		])
+	})
+
+	it("expenseApprover resolves the default + the selectable department list", async () => {
+		call.mockResolvedValue({
+			expense_approver: "fin@x.com",
+			expense_approver_name: "Finance Fay",
+			is_mandatory: 0,
+			department_approvers: [{ name: "fin@x.com", full_name: "Finance Fay" }],
+		})
+		const a = await expenseApprover("E1")
+		expect(call).toHaveBeenCalledWith("hrms.api.get_expense_approval_details", { employee: "E1" })
+		expect(a.name).toBe("fin@x.com")
+		expect(a.approverName).toBe("Finance Fay")
+		expect(a.mandatory).toBe(false)
+		expect(a.options).toEqual([{ value: "fin@x.com", label: "Finance Fay" }])
 	})
 
 	it("wfhApprovers returns team lead + manager via get_my_approvers", async () => {

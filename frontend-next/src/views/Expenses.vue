@@ -25,50 +25,32 @@
 		</Card>
 
 		<SideSheet :open="sheetOpen" title="New expense" @close="sheetOpen = false">
-			<form class="flex flex-col gap-4" @submit.prevent="submit">
-				<label class="flex flex-col gap-1.5">
-					<span class="text-sm font-medium">Expense type</span>
-					<select v-model="form.type" data-testid="exp-type" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
-						<option v-for="t in expenseTypes.data.value || []" :key="t.name" :value="t.name">{{ t.name }}</option>
-					</select>
-				</label>
-				<label class="flex flex-col gap-1.5">
-					<span class="text-sm font-medium">Purpose</span>
-					<input v-model="form.purpose" data-testid="exp-purpose" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
-				</label>
-				<label class="flex flex-col gap-1.5">
-					<span class="text-sm font-medium">Amount (PKR)</span>
-					<input v-model.number="form.amount" type="number" min="0" data-testid="exp-amount" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
-				</label>
-				<label class="flex flex-col gap-1.5">
-					<span class="text-sm font-medium">Date</span>
-					<input v-model="form.date" type="date" data-testid="exp-date" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
-				</label>
-				<Button type="submit" variant="solid" data-testid="exp-submit" :disabled="pending || !form.type || !form.amount || !form.date">Submit claim</Button>
-			</form>
+			<ExpenseRequestForm
+				:employee="session.employee"
+				:company="session.company"
+				:expenseTypes="expenseTypes.data.value || []"
+				@submitted="onSubmitted"
+			/>
 		</SideSheet>
 	</div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from "vue"
+import { ref, onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
-import { call } from "@/data/call"
-import { toastBus } from "@/data/toastBus"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
+import ExpenseRequestForm from "@/components/expense/ExpenseRequestForm.vue"
 
 const session = useSessionStore()
 const sheetOpen = ref(false)
-const pending = ref(false)
 const claims = useResource({ url: "frappe.client.get_list" })
 const expenseTypes = useResource({ url: "frappe.client.get_list" })
-const form = reactive({ type: "", purpose: "", amount: null, date: "" })
 
 function load() {
 	if (!session.employee) return
@@ -79,11 +61,7 @@ function load() {
 		order_by: "creation desc",
 		limit_page_length: 10,
 	})
-	expenseTypes
-		.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
-		.then(() => {
-			if (!form.type && (expenseTypes.data.value || []).length) form.type = expenseTypes.data.value[0].name
-		})
+	expenseTypes.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
 }
 onMounted(() => mountProbe("expenses"))
 watch(() => session.employee, load, { immediate: true })
@@ -91,36 +69,8 @@ watch(() => session.employee, load, { immediate: true })
 const fmtAmount = (n) => (Number(n) || 0).toLocaleString("en-US")
 const tone = (s) => ({ Approved: "success", Submitted: "info", Pending: "info", Rejected: "neutral", Paid: "success" }[s] || "neutral")
 
-async function submit() {
-	if (pending.value || !form.type || !form.amount || !form.date) return
-	pending.value = true
-	try {
-		await call("frappe.client.insert", {
-			doc: {
-				doctype: "Expense Claim",
-				employee: session.employee,
-				company: session.company,
-				posting_date: form.date,
-				exchange_rate: 1,
-				expenses: [
-					{
-						expense_type: form.type,
-						expense_date: form.date,
-						amount: form.amount,
-						sanctioned_amount: form.amount,
-						description: form.purpose,
-					},
-				],
-			},
-		})
-		toastBus.emit({ type: "success", message: "Expense claim submitted" })
-		sheetOpen.value = false
-		Object.assign(form, { purpose: "", amount: null, date: "" })
-		load()
-	} catch (e) {
-		toastBus.emit({ type: "error", message: (e && e.message) || "Couldn't submit the claim" })
-	} finally {
-		pending.value = false
-	}
+function onSubmitted() {
+	sheetOpen.value = false
+	load()
 }
 </script>
