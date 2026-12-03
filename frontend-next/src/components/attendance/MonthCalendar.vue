@@ -1,5 +1,7 @@
 <template>
-	<div>
+	<!-- Capped width + compact fixed-height cells: at full content width the old
+	     aspect-square cells grew to ~160px squares, making the calendar ~900px tall. -->
+	<div class="max-w-[520px]">
 		<div class="grid grid-cols-7 gap-1 mb-1">
 			<span v-for="d in weekdays" :key="d" class="text-center text-[11px] font-semibold uppercase tracking-wider text-ink-label py-1">{{ d }}</span>
 		</div>
@@ -12,18 +14,18 @@
 						data-testid="day"
 						:data-date="cell.date"
 						:data-status="cell.status"
-						class="relative aspect-square rounded-control text-sm flex flex-col items-center justify-center transition-colors"
+						class="relative h-12 sm:h-14 rounded-control text-sm flex flex-col items-center justify-center transition-colors"
 						:class="cellClass(cell)"
 						@click="emit('select', cell.date)"
 					>
 						<span>{{ cell.dayNum }}</span>
 						<span
 							v-if="cell.isToday"
-							class="text-[9px] font-semibold uppercase px-1 rounded-full bg-accent text-white leading-tight mt-0.5"
+							class="text-[8px] font-semibold uppercase px-1 rounded-full bg-accent text-white leading-tight mt-0.5"
 							>Live</span
 						>
 					</button>
-					<div v-else class="aspect-square" />
+					<div v-else class="h-12 sm:h-14" />
 				</template>
 			</template>
 		</div>
