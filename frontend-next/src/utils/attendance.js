@@ -59,3 +59,27 @@ export function dayTimeline(row) {
 		outPct: row && row.out_time ? pct(row.out_time) : 0,
 	}
 }
+
+// A check-in's geolocation arrives as a raw JSON blob
+// (`{"verified":false,"latitude":31.58,"longitude":74.29}`) which must never
+// render verbatim in the UI. Collapse it to a friendly label; pass a plain place
+// name through unchanged; hide anything unparseable.
+export function formatLocation(value) {
+	if (value === null || value === undefined || value === "") return ""
+	let obj = value
+	if (typeof value === "string") {
+		const s = value.trim()
+		if (s[0] !== "{" && s[0] !== "[") return s // a plain place name — show as-is
+		try {
+			obj = JSON.parse(s)
+		} catch {
+			return "" // unparseable device blob — hide it
+		}
+	}
+	if (obj && typeof obj === "object") {
+		const hasCoords = obj.latitude != null || obj.longitude != null
+		if (hasCoords || "verified" in obj) return obj.verified ? "Location verified" : "Location unverified"
+		return ""
+	}
+	return ""
+}

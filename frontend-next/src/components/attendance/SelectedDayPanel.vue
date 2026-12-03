@@ -15,11 +15,11 @@
 			<div class="flex flex-wrap gap-8 text-sm">
 				<div>
 					<span class="text-ink-label text-xs">Check-in</span>
-					<div class="font-medium">{{ inLabel }}<span v-if="row.in_location" class="text-ink-soft"> · {{ row.in_location }}</span></div>
+					<div class="font-medium flex items-center gap-1">{{ inLabel }}<LocationTag :value="row.in_location" /></div>
 				</div>
 				<div>
 					<span class="text-ink-label text-xs">Check-out</span>
-					<div class="font-medium">{{ outLabel }}<span v-if="row.out_location" class="text-ink-soft"> · {{ row.out_location }}</span></div>
+					<div class="font-medium flex items-center gap-1">{{ outLabel }}<LocationTag :value="row.out_location" /></div>
 				</div>
 			</div>
 		</template>
@@ -38,6 +38,7 @@ import { parseFrappeDateTime } from "@/utils/time"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
+import LocationTag from "./LocationTag.vue"
 
 const props = defineProps({ date: { type: String, default: "" }, row: { type: Object, default: null } })
 const emit = defineEmits(["request-day"])

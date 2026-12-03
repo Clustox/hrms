@@ -12,9 +12,42 @@
 				<Pill v-if="statusText" :tone="statusTone" :label="statusText" />
 			</div>
 
-			<Card class="p-5">
-				<DocForm :fields="formFields" v-model="model" :read-only="!canEdit" :pending="busy" submit-label="Save changes" submit-testid="docdetail-save" @submit="onSave" />
+			<!-- Owner editing a pending draft: the curated edit form. -->
+			<Card v-if="canEdit" class="p-5">
+				<DocForm :fields="formFields" v-model="model" :pending="busy" submit-label="Save changes" submit-testid="docdetail-save" @submit="onSave" />
 			</Card>
+
+			<!-- Everyone else (approver, submitted, view-only): a clean key/value
+			     summary instead of a raw disabled Desk form. -->
+			<template v-else>
+				<Card class="p-5">
+					<dl v-if="detail.rows.length" class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4" data-testid="detail-summary">
+						<div v-for="row in detail.rows" :key="row.fieldname" class="flex flex-col gap-1">
+							<dt class="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-label">{{ row.label }}</dt>
+							<dd class="text-sm text-ink whitespace-pre-wrap break-words">{{ row.value }}</dd>
+						</div>
+					</dl>
+					<div v-else class="text-sm text-ink-soft">No further details.</div>
+				</Card>
+
+				<Card v-for="t in detail.tables" :key="t.fieldname" class="p-5" data-testid="detail-table">
+					<h3 class="font-medium text-sm mb-3">{{ t.label }}</h3>
+					<div class="overflow-x-auto -mx-1">
+						<table class="w-full text-sm border-collapse">
+							<thead>
+								<tr>
+									<th v-for="c in t.columns" :key="c.fieldname" class="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-label px-1 pb-2" :class="isNumericCol(c) ? 'text-right' : 'text-left'">{{ c.label }}</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr v-for="(r, i) in t.rows" :key="i" class="border-t border-line-divider">
+									<td v-for="c in t.columns" :key="c.fieldname" class="px-1 py-2 align-top" :class="isNumericCol(c) ? 'text-right tabular-nums' : 'text-left'">{{ r[c.fieldname] || "—" }}</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</Card>
+			</template>
 
 			<div class="flex flex-wrap gap-3">
 				<Button v-if="canWithdraw" variant="subtle" data-testid="docdetail-withdraw" :disabled="busy" @click="onWithdraw">
@@ -38,6 +71,7 @@ import { useSessionStore } from "@/stores/session"
 import { useDoctypeFields } from "@/composables/useDoctypeFields"
 import { getDoc, getDocPermissions, saveDoc, submitDoc, cancelDoc, withdrawDraft } from "@/data/doc"
 import { coerceOut } from "@/utils/docValues"
+import { detailView, detailSummaryFields } from "@/utils/detailView"
 import { toastBus } from "@/data/toastBus"
 import DocForm from "@/components/doc/DocForm.vue"
 import Card from "@/components/ui/Card.vue"
@@ -93,8 +127,19 @@ const STATUS_LIFECYCLE = ["Leave Application", "Attendance Request"]
 const isStatusLifecycle = computed(() => STATUS_LIFECYCLE.includes(props.doctype))
 
 // Editable form fields: skip the raw status Select and meta-read-only fields
-// (the status badge shows status; approvers act via the buttons below).
-const formFields = computed(() => fields.value.filter((f) => f.fieldname !== "status" && !f.read_only))
+// (the status badge shows status; approvers act via the buttons below). When the
+// doctype has a curated allowlist, the edit form is shaped to it too — so an owner
+// never sees naming_series / letter_head / currency while editing a draft.
+const formFields = computed(() => {
+	const allow = detailSummaryFields(props.doctype)
+	return fields.value.filter(
+		(f) => f.fieldname !== "status" && !f.read_only && (!allow || allow.includes(f.fieldname))
+	)
+})
+
+// Curated read-only presentation (key/value rows + child-table item lists).
+const detail = computed(() => detailView(props.doctype, fields.value, doc.value))
+const isNumericCol = (c) => /amount|sanctioned|claimed|total|days|qty|rate/.test(c.fieldname)
 
 // Only the owner edits their own pending draft. An approver/HR views read-only and
 // acts via Approve/Reject/Cancel (matches the old app's setFormReadOnly for approvers).
