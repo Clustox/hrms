@@ -15,6 +15,12 @@
   "resume_section",
   "resume",
   "resume_text",
+  "profile_section",
+  "skills",
+  "education",
+  "work_history",
+  "applications_section",
+  "applications_html",
   "matching_section",
   "email_normalized",
   "column_break_2",
@@ -86,6 +92,37 @@
    "description": "Extracted from the resume for search."
   },
   {
+   "fieldname": "profile_section",
+   "fieldtype": "Section Break",
+   "label": "Profile",
+   "description": "Filled from the resume when it is uploaded. Check and correct it."
+  },
+  {
+   "fieldname": "skills",
+   "fieldtype": "Small Text",
+   "label": "Skills"
+  },
+  {
+   "fieldname": "education",
+   "fieldtype": "Text",
+   "label": "Education"
+  },
+  {
+   "fieldname": "work_history",
+   "fieldtype": "Text",
+   "label": "Work History"
+  },
+  {
+   "fieldname": "applications_section",
+   "fieldtype": "Section Break",
+   "label": "Applications"
+  },
+  {
+   "fieldname": "applications_html",
+   "fieldtype": "HTML",
+   "label": "Applications"
+  },
+  {
    "fieldname": "matching_section",
    "fieldtype": "Section Break",
    "label": "Duplicate Matching",
@@ -115,7 +152,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-10 11:00:00.000000",
+ "modified": "2026-11-11 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "HR",
  "name": "Candidate",

@@ -52,7 +52,7 @@ class TestApplicantPipelineFields(IntegrationTestCase):
 		applicant = make_applicant(job, "restore.test@example.com")
 		applicant.pipeline_stage = "Technical Assessment"
 		applicant.is_dropped = 1
-		applicant.drop_reason = "Candidate withdrew"
+		applicant.drop_reason = "Rejected the offer"
 		applicant.save()
 		self.assertEqual(applicant.dropped_at_stage, "Technical Assessment")
 

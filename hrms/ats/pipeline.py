@@ -10,8 +10,9 @@ DEFAULT_STATUS_BY_TYPE = {"Hired": "Accepted", "Rejected": "Rejected"}
 
 DEFAULT_TEMPLATE_NAME = "Default Hiring Pipeline"
 
-# (name, type, status, visible_to_guests). Order follows the reference screenshots:
-# the two "Rejected after ..." stages sit before "Ready to Offer".
+# (name, type, status, visible_to_guests). The stages of the ATS Requirements Document, in the order of its
+# board screenshots: the steps from New Candidates to Offer Rejected, the two rejection stages, On Hold (available at any point) and
+# Onboarding, always the last stage. Onboarding is the Hired stage: the Hired counter counts it.
 DEFAULT_STAGES = [
 	("New Candidates", "Active", "Open", 0),
 	("Technical Profile Review", "Active", "Open", 0),
@@ -26,9 +27,20 @@ DEFAULT_STAGES = [
 	# onboarding flow (gated on Accepted) keeps working before the offer is accepted.
 	("Ready to Offer", "Active", "Accepted", 0),
 	("Offer Placed", "Active", "Accepted", 0),
-	("Offer Accepted", "Hired", "Accepted", 0),
+	("Offer Accepted", "Active", "Accepted", 0),
 	("Offer Rejected", "Rejected", "Rejected", 0),
+	# On Hold is a stage of its own; "next stage" never lands on it, and a candidate can move back
+	# to the stage they came from (see move_back_from_hold).
+	("On Hold", "Active", "Hold", 0),
+	("Onboarding", "Hired", "Accepted", 0),
 ]
+OFFER_REJECTED_STAGE = "Offer Rejected"
+
+
+def offer_rejected_stage(stages):
+	"""The stage a candidate who turns an offer down moves to: Offer Rejected, else the last rejected stage."""
+	rejected = [s for s in stages if s.stage_type == "Rejected"]
+	return next((s for s in rejected if s.stage_name == OFFER_REJECTED_STAGE), rejected[-1] if rejected else None)
 
 
 def validate_stages(stages) -> None:
@@ -144,20 +156,23 @@ def setup_job_pipeline(doc, method=None):
 		validate_stages(doc.pipeline_stages)
 
 
-def log_stage_change(applicant: str, from_stage: str | None, to_stage: str | None, source: str = "Manual", reason: str | None = None):
+def log_stage_change(applicant: str, from_stage: str | None, to_stage: str | None):
 	"""Append one row to the applicant's stage history."""
 	job_opening = frappe.db.get_value("Job Applicant", applicant, "job_title")
-	return frappe.get_doc(
+	log = frappe.get_doc(
 		{
 			"doctype": "Applicant Stage Log",
 			"job_applicant": applicant,
 			"job_opening": job_opening,
 			"from_stage": from_stage,
 			"to_stage": to_stage,
-			"trigger_source": source,
-			"reason": reason,
 		}
 	).insert(ignore_permissions=True)
+
+	from hrms.ats.notifications import stage_changed
+
+	stage_changed(applicant, from_stage, to_stage)
+	return log
 
 
 def delete_applicant_stage_log(doc, method=None):
@@ -170,7 +185,8 @@ def delete_applicant_stage_log(doc, method=None):
 		frappe.flags.ats_allow_log_delete = False
 
 
-DEFAULT_REJECT_REASON = "Rejected by recruiter"
+DEFAULT_REJECT_REASON = "Not Qualified"
+DECLINED_OFFER_REASON = "Rejected the offer"
 
 # Statuses written by older code (Desk buttons, Interview, Job Offer, Employee) that should move
 # the stage. Open, Replied and Hold never move a candidate.
@@ -205,16 +221,24 @@ def stage_for_status(stages, status: str | None):
 	return first  # Open, Replied, Hold and Rejected start at the first stage
 
 
-def _source(doc) -> str:
-	if doc.flags.get("ats_source"):
-		return doc.flags.ats_source
-	return "Board" if "kanban_board" in (frappe.form_dict.get("cmd") or "") else "Manual"
-
-
 def validate_applicant(doc, method=None):
 	"""Job Applicant validate hook: keep stage and status in step, then check dropping."""
+	if doc.is_new() and not doc.get("applied_on"):
+		doc.applied_on = frappe.utils.getdate()
+	require_job_opening(doc)
 	sync_stage_and_status(doc)
 	validate_drop(doc)
+
+
+def require_job_opening(doc):
+	"""A new applicant needs a job opening, and a saved one cannot lose its job: without a job there is
+	no stage and the applicant shows on no board. Applicants from an Employee Referral are exempt (the
+	referral only knows a designation), and older applicants that never had a job can still be saved."""
+	if doc.get("job_title") or doc.get("employee_referral") or frappe.flags.in_test:
+		return  # (the standard test helpers create applicants with only a designation)
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	if doc.is_new() or (before and before.get("job_title")):
+		frappe.throw(_("Choose the Job Opening this applicant is applying for."), title=_("Job Opening is required"))
 
 
 def sync_stage_and_status(doc):
@@ -230,11 +254,11 @@ def sync_stage_and_status(doc):
 
 	if doc.is_new():
 		if not doc.pipeline_stage:
-			doc.pipeline_stage = stage_for_status(stages, doc.status).stage_name
+			doc.pipeline_stage = stages[0].stage_name  # a new applicant always starts at the first stage
 		elif doc.pipeline_stage not in by_name:
 			frappe.throw(_("Stage {0} is not part of this job's pipeline.").format(frappe.bold(doc.pipeline_stage)))
-		doc.stage_entered_on = now
-		doc.flags.ats_stage_change = (None, doc.pipeline_stage, "System")
+		stamp_stage_entry(doc, now)
+		doc.flags.ats_stage_change = (None, doc.pipeline_stage)
 		return
 
 	before = doc.get_doc_before_save()
@@ -242,29 +266,49 @@ def sync_stage_and_status(doc):
 		return
 	old_stage, old_status = before.get("pipeline_stage"), before.get("status")
 
+	# saved first without a job, or moved to another job: start at that job's first stage
+	if not doc.pipeline_stage or (
+		doc.pipeline_stage not in by_name and before.get("job_title") != doc.get("job_title")
+	):
+		doc.pipeline_stage = stages[0].stage_name
+		stamp_stage_entry(doc, now)
+		doc.flags.ats_stage_change = (old_stage, doc.pipeline_stage)
+		return
+
 	if doc.pipeline_stage != old_stage:
 		if doc.pipeline_stage not in by_name:
 			frappe.throw(_("Stage {0} is not part of this job's pipeline.").format(frappe.bold(doc.pipeline_stage)))
 		check_required_fields(doc, by_name[doc.pipeline_stage])
-		doc.stage_entered_on = now
+		stamp_stage_entry(doc, now)
 		doc.status = by_name[doc.pipeline_stage].maps_to_status or doc.status
-		doc.flags.ats_stage_change = (old_stage, doc.pipeline_stage, _source(doc))
+		remember_hold(doc, by_name.get(old_stage), by_name[doc.pipeline_stage])
+		doc.flags.ats_stage_change = (old_stage, doc.pipeline_stage)
 		return
 
 	if doc.status != old_status and doc.status in RECONCILED_STATUSES:
 		reconcile_status(doc, stages, by_name)
 
 
+def remember_hold(doc, old, new) -> None:
+	"""Entering On Hold remembers the stage the candidate came from; leaving it forgets it."""
+	if new.maps_to_status == "Hold":
+		if old and old.maps_to_status != "Hold":
+			doc.held_from_stage = old.stage_name
+	else:
+		doc.held_from_stage = None
+
+
 def reconcile_status(doc, stages, by_name):
 	"""An older status write happened with no stage change: move the stage to match."""
 	if doc.status == "Rejected":
 		declined_offer = doc.flags.get("ats_source") == "Offer"
-		last_rejected = next((s for s in reversed(stages) if s.stage_type == "Rejected"), None)
+		last_rejected = offer_rejected_stage(stages)
 		if declined_offer and last_rejected:
-			move(doc, last_rejected.stage_name, "Offer", stages)  # an offer turned down ends in the last rejected stage
+			move(doc, last_rejected.stage_name, stages)  # an offer turned down ends in the last rejected stage
 		elif not doc.is_dropped:
 			doc.is_dropped = 1
-			doc.drop_reason = doc.drop_reason or DEFAULT_REJECT_REASON
+			# an offer the candidate turned down is them withdrawing; any other rejection is the recruiter's
+			doc.drop_reason = doc.drop_reason or (DECLINED_OFFER_REASON if declined_offer else DEFAULT_REJECT_REASON)
 		return
 
 	current = by_name.get(doc.pipeline_stage)
@@ -272,33 +316,39 @@ def reconcile_status(doc, stages, by_name):
 		return  # the current stage already stands for this status
 	target = stage_for_status(stages, doc.status)
 	if target.stage_name != doc.pipeline_stage:
-		move(doc, target.stage_name, doc.flags.get("ats_source") or "System", stages)
+		move(doc, target.stage_name, stages)
 
 
-def move(doc, to_stage: str, source: str, stages=None):
+def move(doc, to_stage: str, stages=None):
 	if stages:
 		target = next((s for s in stages if s.stage_name == to_stage), None)
 		if target:
 			check_required_fields(doc, target)
-	doc.flags.ats_stage_change = (doc.pipeline_stage, to_stage, source)
+	doc.flags.ats_stage_change = (doc.pipeline_stage, to_stage)
 	doc.pipeline_stage = to_stage
-	doc.stage_entered_on = frappe.utils.now_datetime()
+	stamp_stage_entry(doc, frappe.utils.now_datetime())
+
+
+def stamp_stage_entry(doc, when) -> None:
+	"""Record when the applicant entered their current stage: the exact time, and the date shown on the card."""
+	doc.stage_entered_on = when
+	doc.stage_entered_date = frappe.utils.getdate(when)
 
 
 def log_pending_stage_change(doc, method=None):
 	"""Job Applicant on_update hook: write the stage history row for a move made in validate."""
 	change = doc.flags.pop("ats_stage_change", None)
 	if change:
-		from_stage, to_stage, source = change
-		log_stage_change(doc.name, from_stage, to_stage, source=source)
+		from_stage, to_stage = change
+		log_stage_change(doc.name, from_stage, to_stage)
 		send_stage_email(doc, to_stage)
 
 
 def send_stage_email(doc, stage_name: str) -> bool:
 	"""Email the candidate when they enter a stage that has an email template.
 
-	A failure here is logged and never stops the stage move.
-	"""
+	Sent as the recruiter when their Gmail is connected, and recorded on the candidate's timeline.
+	A failure is logged and never stops the stage move."""
 	if doc.flags.get("ats_skip_email") or not doc.get("email_id"):
 		return False
 	template_name = frappe.db.get_value(
@@ -310,23 +360,9 @@ def send_stage_email(doc, stage_name: str) -> bool:
 		return False
 
 	try:
-		template = frappe.get_doc("Email Template", template_name)
-		context = {
-			**doc.as_dict(),
-			"candidate_name": doc.applicant_name,
-			"job_name": frappe.db.get_value("Job Opening", doc.job_title, "job_title"),
-			"stage_name": stage_name,
-		}
-		email = template.get_formatted_email(context)
-		frappe.sendmail(
-			recipients=[doc.email_id],
-			sender=frappe.db.get_single_value("HR Settings", "hiring_sender_email") or None,
-			subject=email["subject"],
-			message=email["message"],
-			reference_doctype=doc.doctype,
-			reference_name=doc.name,
-			delayed=True,
-		)
+		from hrms.ats.mail import send_candidate_email
+
+		send_candidate_email(doc.name, template=template_name, system=True)
 		return True
 	except Exception:
 		frappe.log_error(title=f"ATS stage email failed ({doc.name}, {stage_name})")
@@ -342,11 +378,12 @@ def validate_drop(doc, method=None):
 			doc.dropped_at_stage = doc.get("pipeline_stage")
 	else:
 		doc.drop_reason = None
+		doc.drop_note = None
 		doc.dropped_at_stage = None
 
 
 @frappe.whitelist()
-def drop_applicant(job_applicant: str, reason: str) -> str:
+def drop_applicant(job_applicant: str, reason: str, note: str | None = None) -> str:
 	"""Drop a candidate from the pipeline. They keep their stage and show in its dropped count."""
 	doc = frappe.get_doc("Job Applicant", job_applicant)
 	doc.check_permission("write")
@@ -357,9 +394,9 @@ def drop_applicant(job_applicant: str, reason: str) -> str:
 
 	doc.is_dropped = 1
 	doc.drop_reason = reason
+	doc.drop_note = (note or "").strip() or None
 	doc.dropped_at_stage = doc.pipeline_stage
 	doc.save()
-	log_stage_change(doc.name, doc.pipeline_stage, doc.pipeline_stage, source="Manual", reason=f"Dropped: {reason}")
 	return doc.name
 
 
@@ -371,10 +408,8 @@ def restore_applicant(job_applicant: str) -> str:
 	if not doc.is_dropped:
 		frappe.throw(_("{0} is not dropped.").format(doc.applicant_name or doc.name))
 
-	previous_reason = doc.drop_reason
 	doc.is_dropped = 0
 	doc.save()
-	log_stage_change(doc.name, doc.pipeline_stage, doc.pipeline_stage, source="Manual", reason=f"Restored (was dropped: {previous_reason})")
 	return doc.name
 
 
@@ -382,19 +417,29 @@ def set_applicant_status(job_applicant: str, status: str, source: str = "System"
 	"""Set an applicant's status from code outside the pipeline (Job Offer, Employee creation).
 
 	The change goes through a normal save, so the stage follows the status and the move
-	is logged. An accepted offer or a created employee always ends in the hired stage, and a
-	declined offer in the last rejected stage, even when the applicant's current stage
-	already maps to the same status (Offer Placed maps to Accepted). Required-field rules
-	are skipped because the decision has already been made.
+	is logged. An accepted offer moves the candidate to the last accepted stage (Offer
+	Accepted), a created employee moves them to the Hired stage, and a declined offer to
+	the last rejected stage, even when the current stage already maps to the same status
+	(Offer Placed maps to Accepted). A candidate is never moved backwards out of Hired.
+	Required-field rules are skipped because the decision has already been made.
 	"""
 	doc = frappe.get_doc("Job Applicant", job_applicant)
 	stages = get_job_stages(doc.job_title) if doc.job_title else []
+	current = next((s for s in stages if s.stage_name == doc.pipeline_stage), None)
 
 	target = None
 	if status == "Accepted":
-		target = next((s for s in stages if s.stage_type == "Hired"), None)
+		hired = next((s for s in stages if s.stage_type == "Hired"), None)
+		if source == "Offer":
+			target = next(
+				(s for s in reversed(stages) if s.stage_type == "Active" and s.maps_to_status == "Accepted"), hired
+			)
+		else:
+			target = hired
+		if current and current.stage_type == "Hired":
+			target = None  # already hired: do not move them back to Offer Accepted
 	elif status == "Rejected" and source == "Offer":
-		target = next((s for s in reversed(stages) if s.stage_type == "Rejected"), None)
+		target = offer_rejected_stage(stages)
 
 	if target and doc.pipeline_stage != target.stage_name:
 		doc.pipeline_stage = target.stage_name  # the stage move sets the status and writes the history
@@ -410,8 +455,35 @@ def set_applicant_status(job_applicant: str, status: str, source: str = "System"
 
 
 @frappe.whitelist()
-def advance_applicant(job_applicant: str, source: str = "Manual") -> str:
-	"""Move a candidate to the next active stage of their job's pipeline."""
+def move_back_from_hold(job_applicant: str) -> str:
+	"""Move a candidate on hold back to the stage they came from (or the first stage if it is gone)."""
+	doc = frappe.get_doc("Job Applicant", job_applicant)
+	doc.check_permission("write")
+	stages = get_job_stages(doc.job_title) if doc.job_title else []
+	by_name = {s.stage_name: s for s in stages}
+	current = by_name.get(doc.pipeline_stage)
+	if not current or current.maps_to_status != "Hold":
+		frappe.throw(_("{0} is not on hold.").format(doc.applicant_name or doc.name))
+
+	target = by_name.get(doc.get("held_from_stage"))
+	if not target or target.maps_to_status == "Hold":
+		target = next((s for s in stages if is_forward_stage(s)), None)
+	if not target:
+		frappe.throw(_("This pipeline has no stage to move {0} back to.").format(doc.applicant_name or doc.name))
+
+	doc.pipeline_stage = target.stage_name
+	doc.save()
+	return target.stage_name
+
+
+def is_forward_stage(stage) -> bool:
+	"""A stage a candidate can be advanced into: not a rejected stage and not On Hold."""
+	return stage.stage_type != "Rejected" and stage.maps_to_status != "Hold"
+
+
+@frappe.whitelist()
+def advance_applicant(job_applicant: str) -> str:
+	"""Move a candidate to the next stage of their job's pipeline (never a rejected or On Hold stage)."""
 	doc = frappe.get_doc("Job Applicant", job_applicant)
 	doc.check_permission("write")
 	if doc.is_dropped:
@@ -422,16 +494,74 @@ def advance_applicant(job_applicant: str, source: str = "Manual") -> str:
 	if not current:
 		frappe.throw(_("{0} is not in a pipeline stage.").format(doc.applicant_name or doc.name))
 
-	target = next((s for s in stages if s.idx > current.idx and s.stage_type == "Active"), None)
+	target = next((s for s in stages if s.idx > current.idx and is_forward_stage(s)), None)
 	if not target:
-		frappe.throw(
-			_("{0} is already in the last active stage. Use the Job Offer to finish the hire.").format(
-				doc.applicant_name or doc.name
-			)
-		)
+		frappe.throw(_("{0} is already in the last stage.").format(doc.applicant_name or doc.name))
 
 	doc.pipeline_stage = target.stage_name
-	doc.flags.ats_source = source
 	doc.save()
 	return target.stage_name
 
+
+
+def guard_stage_changes(doc, method=None):
+	"""Job Opening validate hook: a stage that still holds candidates cannot be deleted, and
+	renamed stages are remembered so their candidates can follow (see apply_stage_renames)."""
+	before = doc.get_doc_before_save()
+	if not before:
+		return
+
+	current = {row.name: row.stage_name for row in doc.get("pipeline_stages") or []}
+	for old in before.get("pipeline_stages") or []:
+		if old.name not in current:
+			holding = frappe.db.count("Job Applicant", {"job_title": doc.name, "pipeline_stage": old.stage_name})
+			if holding:
+				frappe.throw(
+					_("Stage {0} still has {1} candidate(s). Move them to another stage before deleting it.").format(
+						frappe.bold(old.stage_name), holding
+					),
+					title=_("Stage Not Empty"),
+				)
+
+	doc.flags.ats_stage_renames = [
+		(old.stage_name, current[old.name])
+		for old in before.get("pipeline_stages") or []
+		if old.name in current and current[old.name] != old.stage_name
+	]
+
+
+def apply_stage_renames(doc, method=None):
+	"""Job Opening on_update hook: candidates keep their place when a stage is renamed.
+
+	Done in two steps through temporary names so swapping two names does not mix people up."""
+	renames = doc.flags.pop("ats_stage_renames", None)
+	if not renames:
+		return
+
+	for field in ("pipeline_stage", "dropped_at_stage"):
+		for index, (old_name, _new) in enumerate(renames):
+			frappe.db.set_value(
+				"Job Applicant",
+				{"job_title": doc.name, field: old_name},
+				field,
+				f"@@rename-{index}@@",
+				update_modified=False,
+			)
+		for index, (_old, new_name) in enumerate(renames):
+			frappe.db.set_value(
+				"Job Applicant",
+				{"job_title": doc.name, field: f"@@rename-{index}@@"},
+				field,
+				new_name,
+				update_modified=False,
+			)
+
+
+@frappe.whitelist()
+def remove_applicant(job_applicant: str) -> str:
+	"""Remove a candidate from the job: their application is deleted. The candidate's profile and
+	their applications to other jobs stay."""
+	doc = frappe.get_doc("Job Applicant", job_applicant)
+	doc.check_permission("delete")
+	frappe.delete_doc("Job Applicant", job_applicant)
+	return job_applicant
