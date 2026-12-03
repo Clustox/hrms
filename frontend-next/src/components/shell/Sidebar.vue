@@ -11,12 +11,9 @@
 		]"
 	>
 		<!-- Brand -->
-		<div class="flex items-center gap-2.5 px-2 py-1">
-			<div class="w-8 h-8 rounded-[9px] bg-ink text-surface flex items-center justify-center font-display font-bold text-base">C</div>
-			<div class="flex flex-col leading-tight">
-				<span class="font-display font-semibold text-base">Clustox</span>
-				<span class="text-xs text-ink-soft">People</span>
-			</div>
+		<div class="flex items-center gap-2.5 px-2 py-1.5">
+			<ClustoxLogo data-testid="brand-logo" role="img" aria-label="Clustox" :height="22" class="text-ink" />
+			<span class="text-xs text-ink-soft border-l border-line-control pl-2.5">People</span>
 		</div>
 
 		<!-- Search / command palette trigger (wired in a later phase) -->
@@ -46,6 +43,7 @@
 import { computed } from "vue"
 import NavItem from "./NavItem.vue"
 import UserCard from "./UserCard.vue"
+import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
 import { useUiStore } from "@/stores/ui"
 import { useSessionStore } from "@/stores/session"
 
