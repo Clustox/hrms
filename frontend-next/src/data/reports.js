@@ -8,6 +8,14 @@ export function teamOverview(fromDate, toDate) {
 	return call("hrms.team_reports.team_overview", { from_date: fromDate, to_date: toDate })
 }
 
+// Format a Date as YYYY-MM-DD from its LOCAL components. Never use
+// Date.toISOString() for this: it serializes in UTC, so a local-midnight date in
+// a positive-offset zone (e.g. UTC+5) becomes the previous day, drifting every
+// report range a day earlier.
+export function isoDate(d) {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
 // Build a CSV string from columns + rows, Excel-safe (quotes, BOM handled by caller).
 export function toCsv(columns, rows) {
 	const esc = (v) => {

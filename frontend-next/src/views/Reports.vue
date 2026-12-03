@@ -172,7 +172,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue"
-import { teamOverview, downloadTeamReport, downloadTeamLeaves } from "@/data/reports"
+import { teamOverview, downloadTeamReport, downloadTeamLeaves, isoDate } from "@/data/reports"
 import { toastBus } from "@/data/toastBus"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
@@ -188,7 +188,7 @@ const data = ref(null)
 const loading = ref(false)
 const downloading = ref("")
 
-const iso = (d) => d.toISOString().slice(0, 10)
+const iso = isoDate
 function monthStart(d = new Date()) {
 	return new Date(d.getFullYear(), d.getMonth(), 1)
 }
