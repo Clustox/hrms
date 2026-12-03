@@ -7,7 +7,14 @@
 
 	<div v-else class="min-h-screen flex flex-wrap bg-page text-ink font-sans">
 		<Sidebar />
-		<main class="flex-[999_1_560px] min-w-0 box-border p-3 pl-0 max-[900px]:pl-3">
+		<!-- Mobile drawer backdrop: taps outside the open nav to dismiss it. -->
+		<div
+			v-if="ui.mobileNavOpen"
+			data-testid="mobile-nav-backdrop"
+			class="fixed inset-0 z-40 bg-black/40 lg:hidden"
+			@click="ui.mobileNavOpen = false"
+		/>
+		<main class="flex-[999_1_560px] min-w-0 box-border p-3 lg:pl-0">
 			<div class="bg-surface rounded-panel border border-line min-h-[calc(100vh-24px)] flex flex-col overflow-hidden">
 				<TopBar />
 				<div class="flex-1 min-w-0">

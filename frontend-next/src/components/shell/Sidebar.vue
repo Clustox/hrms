@@ -1,5 +1,15 @@
 <template>
-	<aside class="flex-[1_1_248px] max-w-full box-border p-5 px-4 flex flex-col gap-5">
+	<aside
+		data-testid="sidebar"
+		:class="[
+			'box-border p-5 px-4 flex flex-col gap-5 bg-page',
+			// Desktop (lg+): a static in-flow column.
+			'lg:flex-[1_1_248px] lg:max-w-full lg:static lg:translate-x-0 lg:shadow-none',
+			// Below lg: an off-canvas drawer that slides in over the content.
+			'max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-[272px] max-lg:shadow-xl max-lg:transition-transform max-lg:duration-200',
+			ui.mobileNavOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full',
+		]"
+	>
 		<!-- Brand -->
 		<div class="flex items-center gap-2.5 px-2 py-1">
 			<div class="w-8 h-8 rounded-[9px] bg-ink text-surface flex items-center justify-center font-display font-bold text-base">C</div>

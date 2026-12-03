@@ -8,6 +8,9 @@ export const useUiStore = defineStore("ui", {
 		openOverlays: [],
 		badges: { leaves: 0, approvals: 0 },
 		cmdkOpen: false,
+		// Mobile nav drawer (below lg): the sidebar slides in over the content
+		// instead of stacking above it. Closed on every navigation.
+		mobileNavOpen: false,
 	}),
 	getters: {
 		hasOverlay: (s) => s.openOverlays.length > 0,
@@ -22,6 +25,10 @@ export const useUiStore = defineStore("ui", {
 		},
 		closeAllOverlays() {
 			this.openOverlays = []
+			this.mobileNavOpen = false
+		},
+		toggleMobileNav() {
+			this.mobileNavOpen = !this.mobileNavOpen
 		},
 		setBadge(key, n) {
 			this.badges[key] = Number(n) || 0
