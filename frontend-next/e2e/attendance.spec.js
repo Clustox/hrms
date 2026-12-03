@@ -81,6 +81,7 @@ test("requesting a specific day opens the WFH/On-Duty form and submits", async (
 	await page.locator(`[data-date="${emptyDay}"]`).click()
 	await page.locator('[data-testid="request-day-btn"]').click()
 	await page.waitForSelector('[data-testid="req-submit"]')
+	await page.locator('[data-testid="req-explanation"]').fill("On client site")
 	await page.locator('[data-testid="req-submit"]').click()
 
 	await expect(page.locator("body")).toContainText("Request submitted")

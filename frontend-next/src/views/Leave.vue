@@ -25,16 +25,19 @@
 
 		<!-- my leaves -->
 		<Card class="p-5 flex flex-col gap-3">
-			<span class="font-semibold">Recent leaves</span>
+			<div class="flex items-center justify-between gap-3 flex-wrap">
+				<span class="font-semibold">Your leaves</span>
+				<FilterTabs v-model="status" :options="tabs" />
+			</div>
 			<div class="flex flex-col">
-				<div v-for="l in myLeaves.data.value || []" :key="l.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="leave-item">
+				<div v-for="l in filteredLeaves" :key="l.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="leave-item">
 					<RouterLink :to="{ name: 'RequestDetail', params: { doctype: 'Leave Application', name: l.name } }" class="flex flex-col min-w-0 hover:opacity-80" data-testid="leave-open">
 						<span class="text-sm font-medium truncate">{{ l.leave_type }}</span>
 						<span class="text-xs text-ink-soft">{{ l.from_date }}<span v-if="l.to_date !== l.from_date"> – {{ l.to_date }}</span> · {{ l.total_leave_days }} day{{ l.total_leave_days === 1 ? "" : "s" }}</span>
 					</RouterLink>
 					<Pill :tone="tone(l.status)">{{ l.status }}</Pill>
 				</div>
-				<EmptyState v-if="!(myLeaves.data.value || []).length">No leaves yet.</EmptyState>
+				<EmptyState v-if="!filteredLeaves.length">{{ allLeaves.length ? "No leaves match this filter." : "No leaves yet." }}</EmptyState>
 			</div>
 		</Card>
 
@@ -55,10 +58,13 @@ import Pill from "@/components/ui/Pill.vue"
 import ProgressBar from "@/components/ui/ProgressBar.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
+import FilterTabs from "@/components/ui/FilterTabs.vue"
 import LeaveRequestForm from "@/components/leave/LeaveRequestForm.vue"
+import { STATUS_TABS, matchesStatus, countByStatus } from "@/utils/statusFilter"
 
 const session = useSessionStore()
 const sheetOpen = ref(false)
+const status = ref("all")
 
 const leaveBalance = useResource({ url: "hrms.api.get_leave_balance_map", auto: true })
 const myLeaves = useResource({ url: "hrms.api.get_leave_applications" })
@@ -67,12 +73,19 @@ const holidays = useResource({ url: "hrms.api.get_holidays_for_employee" })
 const balanceMap = computed(() => leaveBalance.data.value || {})
 const holidayDates = computed(() => (holidays.data.value || []).map((h) => h.holiday_date))
 
+const allLeaves = computed(() => myLeaves.data.value || [])
+const filteredLeaves = computed(() => allLeaves.value.filter((l) => matchesStatus(status.value, l.status)))
+const tabs = computed(() => {
+	const c = countByStatus(allLeaves.value, (l) => l.status)
+	return STATUS_TABS.map((t) => ({ ...t, count: c[t.key] }))
+})
+
 onMounted(() => mountProbe("leaves"))
 watch(
 	() => session.employee,
 	(e) => {
 		if (e) {
-			myLeaves.fetch({ employee: e, limit: 10 })
+			myLeaves.fetch({ employee: e, limit: 50 })
 			holidays.fetch({ employee: e })
 		}
 	},
@@ -88,7 +101,7 @@ const tone = (s) => ({ Approved: "success", Pending: "info", Rejected: "neutral"
 function onSubmitted() {
 	sheetOpen.value = false
 	if (session.employee) {
-		myLeaves.fetch({ employee: session.employee, limit: 10 })
+		myLeaves.fetch({ employee: session.employee, limit: 50 })
 		leaveBalance.reload()
 	}
 }

@@ -11,16 +11,19 @@
 		</section>
 
 		<Card class="p-5 flex flex-col gap-3">
-			<span class="font-semibold">Your claims</span>
+			<div class="flex items-center justify-between gap-3 flex-wrap">
+				<span class="font-semibold">Your claims</span>
+				<FilterTabs v-model="status" :options="tabs" />
+			</div>
 			<div class="flex flex-col">
-				<div v-for="c in claims.data.value || []" :key="c.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="expense-item">
+				<div v-for="c in filteredClaims" :key="c.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="expense-item">
 					<RouterLink :to="{ name: 'RequestDetail', params: { doctype: 'Expense Claim', name: c.name } }" class="flex flex-col min-w-0 hover:opacity-80" data-testid="expense-open">
 						<span class="text-sm font-medium truncate">{{ c.title || c.name }}</span>
 						<span class="text-xs text-ink-soft">{{ c.posting_date }} · PKR {{ fmtAmount(c.total_claimed_amount) }}</span>
 					</RouterLink>
-					<Pill :tone="tone(c.status || c.approval_status)">{{ c.status || c.approval_status || "Draft" }}</Pill>
+					<Pill :tone="tone(claimStatus(c))">{{ claimStatus(c) || "Draft" }}</Pill>
 				</div>
-				<EmptyState v-if="!(claims.data.value || []).length">No expense claims yet.</EmptyState>
+				<EmptyState v-if="!filteredClaims.length">{{ allClaims.length ? "No claims match this filter." : "No expense claims yet." }}</EmptyState>
 			</div>
 		</Card>
 
@@ -36,7 +39,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from "vue"
+import { ref, computed, onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
@@ -45,10 +48,13 @@ import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
+import FilterTabs from "@/components/ui/FilterTabs.vue"
 import ExpenseRequestForm from "@/components/expense/ExpenseRequestForm.vue"
+import { STATUS_TABS, matchesStatus, countByStatus } from "@/utils/statusFilter"
 
 const session = useSessionStore()
 const sheetOpen = ref(false)
+const status = ref("all")
 const claims = useResource({ url: "frappe.client.get_list" })
 const expenseTypes = useResource({ url: "frappe.client.get_list" })
 
@@ -59,12 +65,20 @@ function load() {
 		filters: JSON.stringify({ employee: session.employee }),
 		fields: JSON.stringify(["name", "posting_date", "total_claimed_amount", "approval_status", "status"]),
 		order_by: "creation desc",
-		limit_page_length: 10,
+		limit_page_length: 50,
 	})
 	expenseTypes.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
 }
 onMounted(() => mountProbe("expenses"))
 watch(() => session.employee, load, { immediate: true })
+
+const claimStatus = (c) => c.status || c.approval_status || ""
+const allClaims = computed(() => claims.data.value || [])
+const filteredClaims = computed(() => allClaims.value.filter((c) => matchesStatus(status.value, claimStatus(c))))
+const tabs = computed(() => {
+	const counts = countByStatus(allClaims.value, claimStatus)
+	return STATUS_TABS.map((t) => ({ ...t, count: counts[t.key] }))
+})
 
 const fmtAmount = (n) => (Number(n) || 0).toLocaleString("en-US")
 const tone = (s) => ({ Approved: "success", Submitted: "info", Pending: "info", Rejected: "neutral", Paid: "success" }[s] || "neutral")
