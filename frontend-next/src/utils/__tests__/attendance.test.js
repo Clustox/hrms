@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { attendanceSummary, timesheetCsv, dayTimeline } from "@/utils/attendance"
+import { attendanceSummary, timesheetCsv, dayTimeline, missedPunchDay } from "@/utils/attendance"
 
 describe("attendanceSummary", () => {
 	it("is NaN-safe for an empty month", () => {
@@ -42,5 +42,45 @@ describe("dayTimeline", () => {
 		expect(t1.inPct).toBe(0)
 		const t2 = dayTimeline({ in_time: "2026-12-01 08:00:00", out_time: "2026-12-02 00:00:00" })
 		expect(t2.outPct).toBe(100)
+	})
+})
+
+describe("missedPunchDay", () => {
+	// Thursday 3 Dec 2026; this week's past weekdays are Mon 30 Nov, Tue 1 Dec, Wed 2 Dec.
+	const now = new Date(2026, 11, 3)
+	const today = "2026-12-03"
+
+	it("flags the first past weekday with no attendance record", () => {
+		expect(missedPunchDay([], [], now, today)).toBe("Mon 30")
+	})
+	it("returns null when there is no employee data to judge (caller gates, but empty is safe)", () => {
+		// a fully-covered week → nothing to fix
+		const rows = [
+			{ attendance_date: "2026-11-30", status: "Present", in_time: "2026-11-30 09:00:00" },
+			{ attendance_date: "2026-12-01", status: "Work From Home" },
+			{ attendance_date: "2026-12-02", status: "On Leave" },
+		]
+		expect(missedPunchDay(rows, [], now, today)).toBe(null)
+	})
+	it("does NOT flag a public holiday as a missed punch", () => {
+		// Mon 30 is a holiday → skip it; Tue 1 has no record → that's the first real miss
+		expect(missedPunchDay([], ["2026-11-30"], now, today)).toBe("Tue 1")
+	})
+	it("does NOT flag an approved-leave day", () => {
+		const rows = [{ attendance_date: "2026-11-30", status: "On Leave" }]
+		expect(missedPunchDay(rows, [], now, today)).toBe("Tue 1")
+	})
+	it("treats a day with a check-in as covered even without a worked status", () => {
+		const rows = [{ attendance_date: "2026-11-30", in_time: "2026-11-30 09:12:00" }]
+		expect(missedPunchDay(rows, [], now, today)).toBe("Tue 1")
+	})
+	it("never flags today or future days", () => {
+		// only today/future have gaps; all past days covered → null
+		const rows = [
+			{ attendance_date: "2026-11-30", status: "Present" },
+			{ attendance_date: "2026-12-01", status: "Present" },
+			{ attendance_date: "2026-12-02", status: "Present" },
+		]
+		expect(missedPunchDay(rows, [], now, today)).toBe(null)
 	})
 })

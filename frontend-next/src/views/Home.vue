@@ -105,7 +105,7 @@
 		<!-- Next holiday -->
 		<section
 			v-if="nextHoliday"
-			class="flex items-center justify-between gap-3 flex-wrap border border-dashed border-line-control rounded-button px-4.5 py-3.5"
+			class="flex items-center justify-between gap-3 flex-wrap border border-dashed border-line-control rounded-button px-5 py-3.5"
 		>
 			<span class="text-sm">Next public holiday: <strong>{{ nextHoliday.description }}</strong> · {{ nextHoliday.label }}</span>
 		</section>
@@ -122,6 +122,7 @@ import { useCheckin } from "@/composables/useCheckin"
 import { useApprovals } from "@/data/approvals"
 import ApprovalInboxCard from "@/components/approvals/ApprovalInboxCard.vue"
 import { shiftProgress, fmtDuration, parseFrappeDateTime } from "@/utils/time"
+import { missedPunchDay as findMissedPunchDay } from "@/utils/attendance"
 import { workingDaysBetween } from "@/utils/workingDays"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
@@ -188,7 +189,9 @@ const shiftLine = computed(() =>
 )
 
 // --- week strip (Mon–Fri this week) ---
+const holidayDates = computed(() => (holidays.data.value || []).map((h) => h.holiday_date))
 const week = computed(() => {
+	const holidaySet = new Set(holidayDates.value)
 	const monday = new Date(now)
 	const dow = (monday.getDay() + 6) % 7 // 0 = Monday
 	monday.setDate(monday.getDate() - dow)
@@ -201,22 +204,27 @@ const week = computed(() => {
 		const r = byDate[key]
 		const hours = r ? Number(r.working_hours) || 0 : 0
 		const isPast = key < todayISO
-		const worked = r && (r.in_time || ["Present", "Work From Home", "Half Day"].includes(r.status))
+		const isHoliday = holidaySet.has(key)
+		// A check-in, a worked/leave status, or a holiday all count as "covered" —
+		// only a genuinely empty past workday is hatched (a missed punch to fix).
+		const covered = r && (r.in_time || ["Present", "Work From Home", "Half Day", "On Leave"].includes(r.status))
+		const hatched = isPast && !covered && !isHoliday
 		out.push({
 			day: d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }),
-			val: key === todayISO && clock.checkedIn.value ? "In progress" : hours ? fmtDuration(hours * 3600) : isPast ? "No record" : "—",
-			heightPct: Math.min(100, (hours / 9) * 100) || (key === todayISO && clock.checkedIn.value ? 40 : isPast && !worked ? 100 : 0),
+			val: key === todayISO && clock.checkedIn.value ? "In progress" : hours ? fmtDuration(hours * 3600) : isHoliday ? "Holiday" : isPast ? "No record" : "—",
+			heightPct: Math.min(100, (hours / 9) * 100) || (key === todayISO && clock.checkedIn.value ? 40 : hatched ? 100 : 0),
 			tone: key === todayISO ? "accent" : "ink",
-			hatched: isPast && !worked,
+			hatched,
 			ring: key === todayISO ? "2px solid var(--accent)" : null,
 		})
 	}
 	return out
 })
-const missedPunchDay = computed(() => {
-	const d = week.value.find((x) => x.hatched)
-	return d ? d.day : null
-})
+// Only a real employee can have a missed punch (admin / no-Employee users have no
+// attendance, which would otherwise flag every past weekday and look hard-coded).
+const missedPunchDay = computed(() =>
+	session.employee ? findMissedPunchDay(rows.value, holidayDates.value, now, todayISO) : null
+)
 
 // --- stat cards ---
 function card(type, label, href) {
@@ -238,8 +246,7 @@ function card(type, label, href) {
 	}
 }
 const attendancePct = computed(() => {
-	const holidayDates = (holidays.data.value || []).map((h) => h.holiday_date)
-	const workdays = workingDaysBetween(monthStart, todayISO, holidayDates)
+	const workdays = workingDaysBetween(monthStart, todayISO, holidayDates.value)
 	const present = rows.value.filter((r) =>
 		["Present", "Checked In", "Missing Punch", "Half Day", "Work From Home"].includes(r.status)
 	).length
