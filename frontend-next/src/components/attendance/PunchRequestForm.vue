@@ -13,8 +13,8 @@
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">Punch</span>
 				<select v-model="logType" data-testid="punch-log-type" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
-					<option value="IN">Check-in</option>
-					<option value="OUT">Check-out</option>
+					<option value="Check-in">Check-in</option>
+					<option value="Check-out">Check-out</option>
 				</select>
 			</label>
 			<label class="flex flex-col gap-1.5">
@@ -43,7 +43,7 @@ const emit = defineEmits(["submitted"])
 const session = useSessionStore()
 
 const date = ref("")
-const logType = ref("IN")
+const logType = ref("Check-in")
 const time = ref("")
 const explanation = ref("")
 const pending = ref(false)

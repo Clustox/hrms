@@ -29,11 +29,19 @@ function isoOf(d) {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
+// The Monday (00:00) of the week containing `now`. Its ISO can be in the previous
+// month, which is why Home widens its attendance fetch to cover it.
+export function weekStart(now) {
+	const m = new Date(now)
+	m.setHours(0, 0, 0, 0)
+	m.setDate(m.getDate() - ((m.getDay() + 6) % 7)) // 0 = Monday
+	return m
+}
+
 export function missedPunchDay(rows, holidayDates, now, todayISO) {
 	const holidays = new Set(holidayDates || [])
 	const byDate = Object.fromEntries((rows || []).map((r) => [r.attendance_date, r]))
-	const monday = new Date(now)
-	monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)) // 0 = Monday
+	const monday = weekStart(now)
 	for (let i = 0; i < 5; i++) {
 		const d = new Date(monday)
 		d.setDate(monday.getDate() + i)
