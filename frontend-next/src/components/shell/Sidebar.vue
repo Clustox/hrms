@@ -21,7 +21,7 @@
 		</button>
 
 		<nav aria-label="Main" class="flex flex-col gap-0.5">
-			<template v-for="group in groups" :key="group.label">
+			<template v-for="group in visibleGroups" :key="group.label">
 				<span class="text-[11px] font-semibold tracking-[0.08em] uppercase text-ink-label px-3 pt-3.5 pb-1.5">{{ group.label }}</span>
 				<NavItem v-for="item in group.items" :key="item.to" :item="item" />
 			</template>
@@ -33,11 +33,14 @@
 </template>
 
 <script setup>
+import { computed } from "vue"
 import NavItem from "./NavItem.vue"
 import UserCard from "./UserCard.vue"
 import { useUiStore } from "@/stores/ui"
+import { useSessionStore } from "@/stores/session"
 
 const ui = useUiStore()
+const session = useSessionStore()
 
 // Nav mirrors the design's Me / Team grouping. Areas not yet built resolve to the
 // placeholder route until their phase lands.
@@ -57,8 +60,15 @@ const groups = [
 		label: "Team",
 		items: [
 			{ label: "Approvals", to: "/approvals", icon: "M5 5h14l1 8v6H4v-6zM4 13h4l2 3h4l2-3h4", badge: "approvals" },
+			// Reports is a manager-only area (gated by has_subordinates below).
+			{ label: "Reports", to: "/reports", icon: "M4 20V9M10 20V4M16 20v-7M22 20H2", manager: true },
 			{ label: "People hub", to: "/people-hub", icon: "M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6", circle9: true },
 		],
 	},
 ]
+
+// Hide manager-only items (Reports) from non-managers.
+const visibleGroups = computed(() =>
+	groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.manager || session.isManager) }))
+)
 </script>

@@ -16,6 +16,7 @@ const routes = [
 	{ path: "/profile", name: "Profile", component: () => import("@/views/Profile.vue"), meta: { title: "Profile" } },
 	{ path: "/notifications", name: "Notifications", component: () => import("@/views/Notifications.vue"), meta: { title: "Notifications" } },
 	{ path: "/approvals", name: "Approvals", component: () => import("@/views/Approvals.vue"), meta: { title: "Approvals" } },
+	{ path: "/reports", name: "Reports", component: () => import("@/views/Reports.vue"), meta: { title: "Reports" } },
 	{
 		path: "/requests/:doctype/:name",
 		name: "RequestDetail",
