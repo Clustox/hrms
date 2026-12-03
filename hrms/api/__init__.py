@@ -1513,6 +1513,79 @@ def get_pending_approvals() -> list[dict]:
 	return _pending_approval_rows(reports)
 
 
+_DECIDED_STATUSES = ("Approved", "Rejected")
+
+
+def _decided_approval_rows(reports: list[str], limit: int) -> list[dict]:
+	"""Approved/Rejected Leave + WFH requests of `reports`, newest-decided first,
+	capped at `limit`. Mirrors _pending_approval_rows but carries `status` and
+	`decided_on` (the last-modified time, which is when the decision landed)."""
+	rows = []
+	for l in frappe.get_all(
+		"Leave Application",
+		filters={"employee": ["in", reports], "status": ["in", _DECIDED_STATUSES]},
+		fields=["name", "employee_name", "leave_type", "from_date", "to_date", "total_leave_days", "status", "modified"],
+		order_by="modified desc",
+		limit=limit,
+	):
+		rows.append(
+			{
+				"id": l.name,
+				"doctype": "Leave Application",
+				"type": "Leave",
+				"employee_name": l.employee_name,
+				"title": l.leave_type,
+				"detail": _approval_detail(l.from_date, l.to_date, l.total_leave_days),
+				"date": str(l.from_date),
+				"status": l.status,
+				"decided_on": str(l.modified),
+			}
+		)
+	for w in frappe.get_all(
+		"Attendance Request",
+		filters={"employee": ["in", reports], "reason": "Work From Home", "status": ["in", _DECIDED_STATUSES]},
+		fields=["name", "employee_name", "from_date", "to_date", "status", "modified"],
+		order_by="modified desc",
+		limit=limit,
+	):
+		rows.append(
+			{
+				"id": w.name,
+				"doctype": "Attendance Request",
+				"type": "Work from home",
+				"employee_name": w.employee_name,
+				"title": "Work from home",
+				"detail": _approval_detail(w.from_date, w.to_date),
+				"date": str(w.from_date),
+				"status": w.status,
+				"decided_on": str(w.modified),
+			}
+		)
+	# Each doctype is already newest-first; merge them and re-cap so the combined
+	# list is a true "most recent `limit` decisions" across both types.
+	rows.sort(key=lambda r: r["decided_on"], reverse=True)
+	return rows[:limit]
+
+
+@frappe.whitelist()
+def get_decided_approvals(limit: int = 50) -> list[dict]:
+	"""Already-decided (Approved/Rejected) Leave + WFH requests of the caller's
+	DIRECT reports, newest-decided first — the manager's approvals history.
+	Returns [] for a non-manager. Each row is a pending-inbox row plus `status`
+	and `decided_on`. `limit` is clamped to 1..200 (default 50)."""
+	emp = _session_employee()
+	if not emp:
+		return []
+	reports = _direct_reports(emp)
+	if not reports:
+		return []
+	try:
+		limit = max(1, min(int(limit), 200))
+	except (TypeError, ValueError):
+		limit = 50
+	return _decided_approval_rows(reports, limit)
+
+
 def _decide_leave(name: str, decision: str):
 	doc = frappe.get_doc("Leave Application", name)
 	if doc.status != "Pending":

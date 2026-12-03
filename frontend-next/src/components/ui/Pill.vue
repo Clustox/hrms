@@ -13,6 +13,7 @@ const style = computed(() => {
 		warn: { bg: "var(--warn-bg)", ink: "var(--warn-text)" },
 		success: { bg: "var(--accent-soft-bg)", ink: "var(--accent-soft-text)" },
 		holiday: { bg: "var(--holiday-bg)", ink: "var(--holiday-text)" },
+		danger: { bg: "var(--danger-bg)", ink: "var(--danger-text)" },
 		neutral: { bg: "var(--fill-muted)", ink: "var(--text-secondary)" },
 	}
 	const t = m[props.tone] || m.info

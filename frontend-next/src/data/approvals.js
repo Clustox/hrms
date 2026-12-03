@@ -70,3 +70,12 @@ export function useApprovals() {
 
 	return { rows, loading: resource.loading, decide, bulkDecide, reload: resource.reload }
 }
+
+// Read-only history of the manager's already-decided (Approved/Rejected) requests
+// for their direct reports — the "Decided" tab on the Approvals screen. Newest
+// decision first; each row carries a `status`.
+export function useDecidedApprovals() {
+	const resource = useResource({ url: "hrms.api.get_decided_approvals", auto: true })
+	const rows = computed(() => resource.data.value || [])
+	return { rows, loading: resource.loading, reload: resource.reload }
+}

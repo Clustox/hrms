@@ -135,6 +135,44 @@ class TestApprovalsInbox(FrappeTestCase):
 		frappe.set_user(other_user)
 		self.assertEqual(get_pending_approvals(), [])
 
+	def test_decided_approvals_for_manager(self):
+		from hrms.api import get_decided_approvals
+
+		# approved + rejected requests of direct reports should appear in history;
+		# the still-Pending ones (from setUp) must NOT; a foreign emp's decided one must NOT.
+		appr = _leave(self.r1, "Annual Leave", "2026-12-20", "2026-12-20", status="Approved")
+		rej = _wfh(self.r2, "2026-12-21", "2026-12-21", status="Rejected")
+		foreign = _leave(self.other, "Annual Leave", "2026-12-22", "2026-12-22", status="Approved")
+
+		frappe.set_user(self.mgr_user)
+		rows = get_decided_approvals()
+		by_id = {r["id"]: r for r in rows}
+		self.assertIn(appr, by_id)
+		self.assertIn(rej, by_id)
+		self.assertNotIn(self.leave, by_id)  # pending, excluded from history
+		self.assertNotIn(self.wfh, by_id)  # pending, excluded from history
+		self.assertNotIn(foreign, by_id)  # not a direct report
+		self.assertEqual(by_id[appr]["status"], "Approved")
+		self.assertEqual(by_id[appr]["type"], "Leave")
+		self.assertEqual(by_id[rej]["status"], "Rejected")
+		self.assertEqual(by_id[rej]["type"], "Work from home")
+
+	def test_decided_approvals_respects_limit(self):
+		from hrms.api import get_decided_approvals
+
+		for i in range(3):
+			_leave(self.r1, "Annual Leave", f"2026-11-0{i+1}", f"2026-11-0{i+1}", status="Approved")
+		frappe.set_user(self.mgr_user)
+		self.assertEqual(len(get_decided_approvals(limit=2)), 2)
+
+	def test_decided_non_manager_empty(self):
+		from hrms.api import get_decided_approvals
+
+		other_user = _user("other_inbox@example.com")
+		frappe.db.set_value("Employee", self.other, "user_id", other_user)
+		frappe.set_user(other_user)
+		self.assertEqual(get_decided_approvals(), [])
+
 	def test_bulk_decision_partial_failure(self):
 		from hrms.api import bulk_decision
 
