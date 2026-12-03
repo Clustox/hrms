@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory } from "vue-router"
 import { useUiStore } from "@/stores/ui"
 
-// Served at / under vite dev, and at /hrms_next by Frappe (www page name = file name).
-const base = import.meta.env.DEV ? "/" : "/hrms_next"
+// Served at / under vite dev, and at a Frappe www page in prod — the mount path
+// matches the www page name (hrms_next.html -> /hrms_next on dev; the prod cutover
+// builds with VITE_ROUTER_BASE=/hrms to serve the makeover at the canonical /hrms).
+const base = import.meta.env.DEV ? "/" : (import.meta.env.VITE_ROUTER_BASE || "/hrms_next")
 
 const routes = [
 	{ path: "/", redirect: "/home" },
