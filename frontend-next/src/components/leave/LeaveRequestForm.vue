@@ -41,10 +41,36 @@
 			This is more than your {{ leaveType }} balance. Pick a shorter range, or choose a "Leave Without Pay" type if your company has one.
 		</div>
 
+		<!-- Approver: the employee picks who approves (defaulting to their assigned
+		     approver) and sees the name before submitting. -->
+		<label class="flex flex-col gap-1.5">
+			<span class="text-sm font-medium">Leave approver <span v-if="approverMandatory" class="text-warn-ink">*</span></span>
+			<select v-model="approver" data-testid="leave-approver" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
+				<option v-if="!approverOptions.length" value="">No approver available</option>
+				<option v-for="opt in approverOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+			</select>
+		</label>
+		<ApproverNote :approvers="[{ label: 'Will be approved by', name: approverName }]" />
+
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Reason <span class="text-ink-label font-normal">(optional)</span></span>
 			<textarea v-model="reason" rows="3" placeholder="Shared with your approver" class="p-3 rounded-control border border-line-control bg-surface text-sm" />
 		</label>
+
+		<!-- Attachment: general attachment on the application (e.g. the medical
+		     document Sick Leave over 2 days requires). -->
+		<label class="flex flex-col gap-1.5">
+			<span class="text-sm font-medium">
+				Attachment
+				<span v-if="medicalDocRequired" class="text-warn-ink">(medical document required)</span>
+				<span v-else class="text-ink-label font-normal">(optional)</span>
+			</span>
+			<input type="file" data-testid="leave-attachment" accept=".jpg,.jpeg,.png,.pdf,.txt,.doc,.docx" class="text-sm" @change="onFile" />
+			<span v-if="file" class="text-xs text-ink-soft">{{ file.name }}</span>
+		</label>
+		<div v-if="medicalDocRequired && !file" class="rounded-card bg-warn-bg text-warn-ink p-3 text-sm" data-testid="attachment-required">
+			Sick Leave for more than 2 days requires a medical document. Attach it before submitting.
+		</div>
 
 		<Button type="submit" variant="solid" data-testid="leave-submit" :disabled="!canSubmit">
 			Submit<span v-if="summary.workingDays"> · {{ summary.workingDays }} working day{{ summary.workingDays === 1 ? "" : "s" }}</span>
@@ -55,9 +81,12 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue"
 import { call } from "@/data/call"
+import { leaveApprover as resolveLeaveApprover } from "@/data/approvers"
+import { attachFileToDoc } from "@/data/files"
 import { toastBus } from "@/data/toastBus"
 import { leaveRequestSummary } from "@/utils/leave"
 import Button from "@/components/ui/Button.vue"
+import ApproverNote from "@/components/doc/ApproverNote.vue"
 
 const props = defineProps({
 	employee: { type: String, default: "" },
@@ -72,20 +101,31 @@ const from = ref("")
 const to = ref("")
 const halfChoice = ref("Full")
 const reason = ref("")
+const file = ref(null)
 const pending = ref(false)
 
 // default to the first leave type once balances arrive
 watch(types, (t) => { if (!leaveType.value && t.length) leaveType.value = t[0] }, { immediate: true })
 
 // Leave Approver is mandatory on Leave Application — resolve the employee's approver
-// (same endpoint the Desk/old form uses) and send it with the request.
-const leaveApprover = ref("")
+// (same endpoint the Desk/old form uses). We show the whole department list so the
+// employee can pick, defaulting to their assigned approver, and show the name so
+// they know who will act on the request before they submit.
+const approver = ref("")
+const approverOptions = ref([])
+const approverMandatory = ref(false)
 onMounted(async () => {
 	if (!props.employee) return
 	try {
-		const d = await call("hrms.api.get_leave_approval_details", { employee: props.employee })
-		leaveApprover.value = (d && d.leave_approver) || ""
+		const a = await resolveLeaveApprover(props.employee)
+		approverOptions.value = a.options
+		approverMandatory.value = a.mandatory
+		approver.value = a.name || (a.options[0] && a.options[0].value) || ""
 	} catch (e) {}
+})
+const approverName = computed(() => {
+	const hit = approverOptions.value.find((o) => o.value === approver.value)
+	return hit ? hit.label : ""
 })
 
 const balance = computed(() => Number(props.balanceMap[leaveType.value]?.balance_leaves) || 0)
@@ -93,22 +133,40 @@ const isHalf = computed(() => !!from.value && from.value === to.value && halfCho
 const summary = computed(() =>
 	leaveRequestSummary({ from: from.value, to: to.value, holidays: props.holidays, balance: balance.value, halfDay: isHalf.value })
 )
+
+// Policy: Sick Leave over 2 days needs a medical document attached (the backend
+// enforces it on submit; we block early with a clear message).
+const medicalDocRequired = computed(() => leaveType.value === "Sick Leave" && Number(summary.value.workingDays) > 2)
+
+function onFile(e) {
+	file.value = (e.target.files && e.target.files[0]) || null
+}
+
 // You can't request more than your balance in a given type (ERPNext rejects it); the
 // over-balance path needs a dedicated Leave Without Pay leave type, chosen above.
-const canSubmit = computed(() => !pending.value && leaveType.value && from.value && to.value && to.value >= from.value && !summary.value.over)
+const canSubmit = computed(
+	() =>
+		!pending.value &&
+		leaveType.value &&
+		from.value &&
+		to.value &&
+		to.value >= from.value &&
+		!summary.value.over &&
+		(!medicalDocRequired.value || !!file.value)
+)
 
 async function submit() {
 	if (!canSubmit.value) return
 	pending.value = true
 	try {
-		await call("frappe.client.insert", {
+		const res = await call("frappe.client.insert", {
 			doc: {
 				doctype: "Leave Application",
 				employee: props.employee,
 				leave_type: leaveType.value,
 				from_date: from.value,
 				to_date: to.value,
-				leave_approver: leaveApprover.value || undefined,
+				leave_approver: approver.value || undefined,
 				half_day: isHalf.value ? 1 : 0,
 				half_day_date: isHalf.value ? from.value : null,
 				half_day_session: isHalf.value ? (halfChoice.value === "First half" ? "First Half" : "Second Half") : null,
@@ -116,6 +174,8 @@ async function submit() {
 				description: reason.value.trim() || `${leaveType.value} request`,
 			},
 		})
+		if (file.value && res && res.name)
+			await attachFileToDoc(file.value, { doctype: "Leave Application", name: res.name })
 		toastBus.emit({ type: "success", message: "Leave request submitted" })
 		emit("submitted")
 	} catch (e) {
