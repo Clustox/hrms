@@ -39,7 +39,22 @@ watch(
 	{ deep: true }
 )
 
-const visibleFields = computed(() => props.fields.filter((f) => !f.hidden))
+// Evaluate a Frappe `depends_on` against the current model. Supports "eval:doc.x"
+// and a bare fieldname "x"; anything unparseable defaults to visible (never crash).
+function evalDependsOn(expr, model) {
+	if (!expr) return true
+	const doc = model || {}
+	const code = String(expr).startsWith("eval:") ? String(expr).slice(5) : `doc["${expr}"]`
+	try {
+		// eslint-disable-next-line no-new-func
+		return !!Function("doc", `"use strict"; try { return (${code}); } catch (e) { return true; }`)(doc)
+	} catch (e) {
+		return true
+	}
+}
+
+const isShown = (f) => !f.hidden && evalDependsOn(f.depends_on, model)
+const visibleFields = computed(() => props.fields.filter(isShown))
 
 function update(field, value) {
 	model[field.fieldname] = coerceIn(field, value)
@@ -50,6 +65,7 @@ function onSubmit() {
 	const payload = {}
 	for (const f of props.fields) {
 		if (f.fieldtype === "Section Break") continue
+		if (!isShown(f)) continue // a hidden / depends-off field is not part of the submission
 		payload[f.fieldname] = coerceOut(f, model[f.fieldname])
 	}
 	emit("submit", payload)

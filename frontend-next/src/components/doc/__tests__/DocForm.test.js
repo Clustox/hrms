@@ -27,3 +27,24 @@ describe("DocForm", () => {
 		expect(w.find('[data-testid="docform-submit"]').exists()).toBe(false)
 	})
 })
+
+describe("DocForm depends_on", () => {
+	const dfFields = [
+		{ fieldname: "half_day", fieldtype: "Check", label: "Half day" },
+		{ fieldname: "half_day_date", fieldtype: "Date", label: "Half day date", depends_on: "eval:doc.half_day" },
+	]
+	it("hides a depends_on field when its condition is falsy", () => {
+		const w = mount(DocForm, { props: { fields: dfFields, modelValue: { half_day: 0 } } })
+		expect(w.findAllComponents({ name: "DocField" }).length).toBe(1)
+	})
+	it("shows it when truthy", () => {
+		const w = mount(DocForm, { props: { fields: dfFields, modelValue: { half_day: 1 } } })
+		expect(w.findAllComponents({ name: "DocField" }).length).toBe(2)
+	})
+	it("omits a hidden depends_on field from the submit payload", async () => {
+		const w = mount(DocForm, { props: { fields: dfFields, modelValue: { half_day: 0, half_day_date: "2026-12-07" } } })
+		await w.find("form").trigger("submit.prevent")
+		const payload = w.emitted("submit")[0][0]
+		expect("half_day_date" in payload).toBe(false)
+	})
+})

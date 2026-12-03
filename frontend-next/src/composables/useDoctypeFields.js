@@ -25,6 +25,26 @@ const CONFIG = {
 	},
 }
 
+// Shape a raw get_doctype_fields list for a create form: keep only cfg.create (if
+// set), order by cfg.order, relabel, and mark reqd / read_only. Returns NEW field
+// objects (never mutates the cached meta).
+export function applyConfig(fields, cfg = {}) {
+	const { create = null, relabel = {}, reqd = [], readOnly = [], order = [] } = cfg
+	let out = (fields || []).map((f) => ({ ...f }))
+	if (Array.isArray(create)) out = out.filter((f) => create.includes(f.fieldname))
+	out.forEach((f) => {
+		if (relabel[f.fieldname]) f.label = relabel[f.fieldname]
+		if (reqd.includes(f.fieldname)) f.reqd = 1
+		if (readOnly.includes(f.fieldname)) f.read_only = 1
+	})
+	if (order && order.length) out.sort((a, b) => {
+		const ia = order.indexOf(a.fieldname)
+		const ib = order.indexOf(b.fieldname)
+		return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib)
+	})
+	return out
+}
+
 export function fieldConfig(doctype) {
 	const c = CONFIG[doctype] || {}
 	return {

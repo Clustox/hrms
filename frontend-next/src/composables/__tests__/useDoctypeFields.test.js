@@ -28,3 +28,22 @@ describe("fieldConfig", () => {
 		expect(fieldConfig("Leave Application").create).toBe(null)
 	})
 })
+
+import { applyConfig } from "@/composables/useDoctypeFields"
+describe("applyConfig", () => {
+	const fields = [
+		{ fieldname: "a", fieldtype: "Data", label: "a" },
+		{ fieldname: "b", fieldtype: "Data", label: "b" },
+		{ fieldname: "c", fieldtype: "Data", label: "c" },
+	]
+	it("filters to create[], orders, relabels, sets reqd + readOnly", () => {
+		const out = applyConfig(fields, { create: ["b", "a"], relabel: { a: "A" }, reqd: ["a"], readOnly: ["b"], order: ["b", "a"] })
+		expect(out.map((f) => f.fieldname)).toEqual(["b", "a"])
+		expect(out.find((f) => f.fieldname === "a").label).toBe("A")
+		expect(out.find((f) => f.fieldname === "a").reqd).toBeTruthy()
+		expect(out.find((f) => f.fieldname === "b").read_only).toBeTruthy()
+	})
+	it("create=null keeps all fields", () => {
+		expect(applyConfig(fields, { create: null, relabel: {}, reqd: [], readOnly: [], order: [] }).length).toBe(3)
+	})
+})
