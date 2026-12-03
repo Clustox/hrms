@@ -1563,8 +1563,35 @@ def bulk_decision(items: str, decision: str) -> dict:
 			done.append(name)
 		except Exception as e:
 			frappe.db.rollback()
-			failed.append({"name": name, "error": str(e)})
+			failed.append({"name": name, "error": _humanize_decision_error(e)})
 	return {"done": done, "failed": failed}
+
+
+def _humanize_decision_error(exc) -> str:
+	"""Turn a raw decision failure into one plain sentence the manager can act on.
+
+	The worst offender: approving a WFH for a day the employee is already On Leave
+	fails deep in core Attendance Request validation, which raises via
+	msgprint(as_table=True) — so str(exc) is an unreadable row-list repr like
+	``[['Date','Reason','Action'],['02 Dec 2026','On Leave','Skip']]``. Map the
+	known reasons to real sentences; strip HTML; fall back to a safe generic for
+	anything else structured."""
+	import re
+
+	raw = str(getattr(exc, "message", None) or exc or "").strip()
+	if "On Leave" in raw:
+		return _("The employee is already on approved leave that day, so this can't be approved.")
+	if "Holiday" in raw:
+		return _("That day is a holiday, so there's no attendance to record.")
+	if "status unchanged" in raw:
+		return _("Attendance is already recorded for that day.")
+	# Strip any HTML a Frappe message may carry, then collapse whitespace.
+	text = re.sub(r"<[^>]+>", " ", raw)
+	text = re.sub(r"\s+", " ", text).strip()
+	# A leftover structured repr (list/dict/table) is noise — show a safe generic.
+	if not text or text[0] in "[{" or text[:2] == "[[":
+		return _("This request can't be approved for the selected day(s).")
+	return text
 
 
 # ---------------------------------------------------------------------------

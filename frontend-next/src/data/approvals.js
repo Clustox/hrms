@@ -54,12 +54,17 @@ export function useApprovals() {
 		const doneCount = (res.done || []).length
 		const failedCount = (res.failed || []).length
 		const verb = decision === "approve" ? "approved" : "rejected"
-		toastBus.emit({
-			type: failedCount ? "info" : "success",
-			message: failedCount
-				? `${doneCount} ${verb} · ${failedCount} couldn't be processed`
-				: `${doneCount} ${verb}`,
-		})
+		// Surface WHY the failures were skipped, not just a count — the backend now
+		// returns a human reason per item (M-1). Dedupe so N identical reasons read once.
+		const reasons = [...new Set((res.failed || []).map((f) => f && f.error).filter(Boolean))]
+		const why = reasons.length ? ` — ${reasons.join("; ")}` : ""
+		toastBus.emit(
+			failedCount
+				? doneCount
+					? { type: "info", message: `${doneCount} ${verb} · ${failedCount} skipped${why}` }
+					: { type: "error", message: `Couldn't ${decision} ${failedCount === 1 ? "the request" : "any"}${why}` }
+				: { type: "success", message: `${doneCount} ${verb}` }
+		)
 		return res
 	}
 

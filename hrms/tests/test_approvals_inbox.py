@@ -149,3 +149,24 @@ class TestApprovalsInbox(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Leave Application", self.leave, "status"), "Rejected")
 		# the denied one is untouched
 		self.assertEqual(frappe.db.get_value("Leave Application", self.foreign_leave, "status"), "Pending")
+
+	def test_humanize_decision_error(self):
+		from hrms.api import _humanize_decision_error
+
+		# The WFH-over-leave case arrives as a raw msgprint table repr; it must
+		# become one readable sentence, not a list.
+		table = "[['Date', 'Reason', 'Action'], ['02 Dec 2026', 'On Leave', 'Skip']]"
+		msg = _humanize_decision_error(Exception(table))
+		self.assertIn("leave", msg.lower())
+		self.assertNotIn("[", msg)
+		self.assertNotIn("Action", msg)
+
+		self.assertIn("holiday", _humanize_decision_error(Exception("[['x','Holiday','Skip']]")).lower())
+		# HTML is stripped; a plain permission message passes through readably.
+		self.assertEqual(
+			_humanize_decision_error(Exception("<b>You are not an approver for this request.</b>")),
+			"You are not an approver for this request.",
+		)
+		# An unrecognised structured blob falls back to a safe generic, never a repr.
+		generic = _humanize_decision_error(Exception("{'weird': 'object'}"))
+		self.assertNotIn("{", generic)
