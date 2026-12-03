@@ -18,6 +18,35 @@ export function attendanceSummary(rows, workingDays) {
 	}
 }
 
+// A past weekday (Mon–Fri) this week with no attendance record and no approved
+// reason to be off is a "missed punch" the employee should fix. A public holiday,
+// an approved-leave day, a WFH/Half-Day, or any day with a check-in is NOT a
+// missed punch. Returns the first such day's short label (e.g. "Mon 30") or null.
+// `now` (Date) and `todayISO` are injected so the result is deterministic to test.
+const COVERED = ["Present", "Checked In", "Missing Punch", "Half Day", "Work From Home", "On Leave"]
+
+function isoOf(d) {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+export function missedPunchDay(rows, holidayDates, now, todayISO) {
+	const holidays = new Set(holidayDates || [])
+	const byDate = Object.fromEntries((rows || []).map((r) => [r.attendance_date, r]))
+	const monday = new Date(now)
+	monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)) // 0 = Monday
+	for (let i = 0; i < 5; i++) {
+		const d = new Date(monday)
+		d.setDate(monday.getDate() + i)
+		const key = isoOf(d)
+		if (key >= todayISO) continue // today or later — not yet missed
+		if (holidays.has(key)) continue // a holiday is not a missed punch
+		const r = byDate[key]
+		const covered = r && (r.in_time || COVERED.includes(r.status))
+		if (!covered) return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })
+	}
+	return null
+}
+
 function cell(v) {
 	const s = String(v ?? "")
 	return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
