@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { attendanceSummary, timesheetCsv, dayTimeline, missedPunchDay } from "@/utils/attendance"
+import { attendanceSummary, timesheetCsv, dayTimeline, missedPunchDay, weekStart } from "@/utils/attendance"
 
 describe("attendanceSummary", () => {
 	it("is NaN-safe for an empty month", () => {
@@ -82,5 +82,25 @@ describe("missedPunchDay", () => {
 			{ attendance_date: "2026-12-02", status: "Present" },
 		]
 		expect(missedPunchDay(rows, [], now, today)).toBe(null)
+	})
+})
+
+describe("weekStart", () => {
+	it("returns the Monday of the current week (can be in the previous month)", () => {
+		// Thu 3 Dec 2026 → Mon 30 Nov 2026
+		const m = weekStart(new Date(2026, 11, 3))
+		expect(m.getFullYear()).toBe(2026)
+		expect(m.getMonth()).toBe(10) // November
+		expect(m.getDate()).toBe(30)
+	})
+	it("returns the same Monday when now IS Monday", () => {
+		const m = weekStart(new Date(2026, 11, 7)) // Mon 7 Dec
+		expect(m.getDate()).toBe(7)
+		expect(m.getMonth()).toBe(11)
+	})
+	it("maps Sunday back to the week's Monday", () => {
+		const m = weekStart(new Date(2026, 11, 6)) // Sun 6 Dec
+		expect(m.getDate()).toBe(30) // Mon 30 Nov
+		expect(m.getMonth()).toBe(10)
 	})
 })

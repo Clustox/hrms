@@ -122,7 +122,7 @@ import { useCheckin } from "@/composables/useCheckin"
 import { useApprovals } from "@/data/approvals"
 import ApprovalInboxCard from "@/components/approvals/ApprovalInboxCard.vue"
 import { shiftProgress, fmtDuration, parseFrappeDateTime } from "@/utils/time"
-import { missedPunchDay as findMissedPunchDay } from "@/utils/attendance"
+import { missedPunchDay as findMissedPunchDay, weekStart } from "@/utils/attendance"
 import { workingDaysBetween } from "@/utils/workingDays"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
@@ -143,6 +143,11 @@ function iso(d) {
 const now = new Date()
 const todayISO = iso(now)
 const monthStart = iso(new Date(now.getFullYear(), now.getMonth(), 1))
+// The week strip shows Mon–Fri of THIS week, whose Monday can fall in the previous
+// month (e.g. Mon 30 Nov while viewing December). Fetch from whichever is earlier so
+// those days carry their real attendance instead of a false "No record".
+const weekStartISO = iso(weekStart(now))
+const fetchFrom = weekStartISO < monthStart ? weekStartISO : monthStart
 
 // --- resources ---
 const leaveBalance = useResource({ url: "hrms.api.get_leave_balance_map", auto: true })
@@ -152,7 +157,7 @@ const holidays = useResource({ url: "hrms.api.get_holidays_for_employee" })
 
 onMounted(() => {
 	mountProbe("home")
-	timesheet.fetch({ from_date: monthStart, to_date: todayISO })
+	timesheet.fetch({ from_date: fetchFrom, to_date: todayISO })
 })
 watch(
 	() => session.employee,
@@ -174,7 +179,7 @@ const checkin = useCheckin({
 	timesheet,
 	employee: computed(() => session.employee),
 	todayISO: ref(todayISO),
-	reload: () => timesheet.fetch({ from_date: monthStart, to_date: todayISO }),
+	reload: () => timesheet.fetch({ from_date: fetchFrom, to_date: todayISO }),
 })
 const clock = useShiftClock(checkin.clockSource)
 const progress = computed(() => shiftProgress(clock.elapsed.value, TARGET))
@@ -247,8 +252,9 @@ function card(type, label, href) {
 }
 const attendancePct = computed(() => {
 	const workdays = workingDaysBetween(monthStart, todayISO, holidayDates.value)
-	const present = rows.value.filter((r) =>
-		["Present", "Checked In", "Missing Punch", "Half Day", "Work From Home"].includes(r.status)
+	// rows can now reach back into the previous month (week strip) — keep this month-scoped.
+	const present = rows.value.filter(
+		(r) => r.attendance_date >= monthStart && ["Present", "Checked In", "Missing Punch", "Half Day", "Work From Home"].includes(r.status)
 	).length
 	return workdays ? Math.round((present / workdays) * 100) : 100
 })

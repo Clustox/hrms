@@ -19,7 +19,7 @@ describe("PunchRequestForm (fix a punch)", () => {
 	it("submits an Attendance Request punch with log type + time", async () => {
 		const w = mount(PunchRequestForm)
 		await w.find('[data-testid="punch-date"]').setValue("2026-12-02")
-		await w.find('[data-testid="punch-log-type"]').setValue("OUT")
+		await w.find('[data-testid="punch-log-type"]').setValue("Check-out")
 		await w.find('[data-testid="punch-time"]').setValue("23:00:00")
 		await w.find('[data-testid="punch-reason"]').setValue("Forgot to check out")
 		await w.find("form").trigger("submit.prevent")
@@ -29,7 +29,9 @@ describe("PunchRequestForm (fix a punch)", () => {
 		const doc = call.mock.calls[0][1].doc
 		expect(doc.doctype).toBe("Attendance Request")
 		expect(doc.custom_is_punch_request).toBe(1)
-		expect(doc.custom_log_type).toBe("OUT")
+		// the backend custom_log_type Select accepts "Check-in"/"Check-out" (mapped to IN/OUT
+		// server-side); sending "IN"/"OUT" is rejected with "Punch Type cannot be IN".
+		expect(doc.custom_log_type).toBe("Check-out")
 		expect(doc.reason).toBe("Missed Punch")
 		expect(doc.from_date).toBe("2026-12-02")
 		expect(doc.to_date).toBe("2026-12-02")
