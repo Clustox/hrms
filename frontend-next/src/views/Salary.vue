@@ -18,7 +18,11 @@
 						<a :href="pdfUrl(s.name)" target="_blank" rel="noopener" class="text-sm font-medium text-accent" data-testid="slip-download">Download</a>
 					</div>
 				</div>
-				<EmptyState v-if="!(slips.data.value || []).length">No payslips found.</EmptyState>
+				<EmptyState
+					v-if="!(slips.data.value || []).length"
+					:icon="ICON_PAYSLIP"
+					hint="Your monthly payslips appear here once HR runs payroll. Nothing to show for now."
+				>No payslips yet</EmptyState>
 			</div>
 		</Card>
 	</div>
@@ -32,6 +36,8 @@ import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+
+const ICON_PAYSLIP = "M3 10 12 4l9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"
 
 const session = useSessionStore()
 const slips = useResource({ url: "frappe.client.get_list" })

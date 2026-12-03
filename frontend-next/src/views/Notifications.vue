@@ -14,7 +14,11 @@
 					<span class="text-xs text-ink-label">{{ ago(n.creation) }}</span>
 				</div>
 			</div>
-			<EmptyState v-if="!(list.data.value || []).length">You're all caught up.</EmptyState>
+			<EmptyState
+				v-if="!(list.data.value || []).length"
+				:icon="ICON_BELL"
+				hint="Alerts about your leaves, attendance and approvals will show up here."
+			>You're all caught up</EmptyState>
 		</Card>
 	</div>
 </template>
@@ -26,6 +30,8 @@ import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+
+const ICON_BELL = "M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"
 
 const session = useSessionStore()
 const list = useResource({ url: "frappe.client.get_list" })

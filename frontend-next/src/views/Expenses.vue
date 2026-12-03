@@ -18,7 +18,7 @@
 			<div class="flex flex-col">
 				<div v-for="c in filteredClaims" :key="c.name" class="flex items-center justify-between gap-3 py-2.5 border-t border-line-divider" data-testid="expense-item">
 					<RouterLink :to="{ name: 'RequestDetail', params: { doctype: 'Expense Claim', name: c.name } }" class="flex flex-col min-w-0 hover:opacity-80" data-testid="expense-open">
-						<span class="text-sm font-medium truncate">{{ c.title || c.name }}</span>
+						<span class="text-sm font-medium truncate">{{ claimTitle(c) }}</span>
 						<span class="text-xs text-ink-soft">{{ c.posting_date }} · PKR {{ fmtAmount(c.total_claimed_amount) }}</span>
 					</RouterLink>
 					<Pill :tone="tone(claimStatus(c))">{{ claimStatus(c) || "Draft" }}</Pill>
@@ -43,6 +43,7 @@ import { ref, computed, onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
+import { useOpenOnNew } from "@/composables/useOpenOnNew"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
@@ -63,13 +64,14 @@ function load() {
 	claims.fetch({
 		doctype: "Expense Claim",
 		filters: JSON.stringify({ employee: session.employee }),
-		fields: JSON.stringify(["name", "posting_date", "total_claimed_amount", "approval_status", "status"]),
+		fields: JSON.stringify(["name", "posting_date", "total_claimed_amount", "approval_status", "status", "remark"]),
 		order_by: "creation desc",
 		limit_page_length: 50,
 	})
 	expenseTypes.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
 }
 onMounted(() => mountProbe("expenses"))
+useOpenOnNew(sheetOpen)
 watch(() => session.employee, load, { immediate: true })
 
 // Pill text: the workflow/payment status (Draft/Submitted/Paid/Unpaid/…) is the most
@@ -86,6 +88,8 @@ const tabs = computed(() => {
 })
 
 const fmtAmount = (n) => (Number(n) || 0).toLocaleString("en-US")
+// L-1: lead with the purpose the employee typed (remark), not the raw HR-EXP id.
+const claimTitle = (c) => (c.remark || "").trim() || c.title || "Expense claim"
 const tone = (s) => ({ Approved: "success", Submitted: "info", Pending: "info", Rejected: "neutral", Paid: "success" }[s] || "neutral")
 
 function onSubmitted() {

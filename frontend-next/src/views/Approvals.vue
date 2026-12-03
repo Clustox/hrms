@@ -3,7 +3,7 @@
 		<section class="flex justify-between items-end flex-wrap gap-4">
 			<div class="flex flex-col gap-1.5">
 				<h1 class="font-display text-4xl font-semibold tracking-tight">Approvals</h1>
-				<p class="text-[15px] text-ink-soft">{{ filtered.length }} pending from your team</p>
+				<p class="text-[15px] text-ink-soft">{{ subtitle }}</p>
 			</div>
 			<div class="flex items-center gap-2">
 				<button
@@ -94,6 +94,16 @@ const filters = [
 const filtered = computed(() =>
 	filter.value === "all" ? approvals.rows.value : approvals.rows.value.filter((r) => r.type === filter.value)
 )
+
+// L-5: the subtitle must describe what's actually filtered. "0 pending from your
+// team" under the Leave tab was misleading while a WFH sat pending overall.
+const subtitle = computed(() => {
+	const n = filtered.value.length
+	const plural = (word) => `${n} ${word}${n === 1 ? "" : "s"}`
+	if (filter.value === "Leave") return plural("leave request")
+	if (filter.value === "Work from home") return plural("work-from-home request")
+	return `${n} pending from your team`
+})
 
 const selected = ref([])
 // Clear the selection when the type filter changes, so a bulk action can never act on

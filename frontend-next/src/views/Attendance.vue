@@ -22,8 +22,7 @@
 			</div>
 		</section>
 
-		<template v-if="scope === 'Mine'">
-		<!-- month switcher -->
+		<!-- month switcher: shared by Mine + Team so a manager can page months in both -->
 		<div class="flex items-center gap-3">
 			<button data-testid="prev-month" aria-label="Previous month" class="w-9 h-9 rounded-control border border-line-control bg-surface flex items-center justify-center active:scale-95" @click="shift(-1)">
 				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6" /></svg>
@@ -34,6 +33,7 @@
 			</button>
 		</div>
 
+		<template v-if="scope === 'Mine'">
 		<!-- KPI strip (one bordered row) -->
 		<div data-testid="kpi-strip" class="flex flex-wrap items-stretch border border-line rounded-card divide-x divide-line-divider bg-surface">
 			<div v-for="k in kpis" :key="k.label" class="flex-1 min-w-[120px] px-5 py-4 flex flex-col gap-1">

@@ -15,14 +15,30 @@
 					v-for="m in list"
 					:key="m.employee"
 					data-testid="team-row"
-					class="flex items-center justify-between px-4 py-3 border-b border-line-divider last:border-0 cursor-pointer hover:bg-muted rounded-control"
+					class="flex items-center justify-between gap-3 px-4 py-3 border-b border-line-divider last:border-0 cursor-pointer hover:bg-muted rounded-control"
 					@click="openMember(m)"
 				>
-					<div class="flex items-center gap-3">
+					<div class="flex items-center gap-3 min-w-0">
 						<Avatar :name="m.employee_name" size="sm" />
-						<span class="text-sm font-medium">{{ m.employee_name }}</span>
+						<div class="flex flex-col min-w-0">
+							<span class="text-sm font-medium truncate">{{ m.employee_name }}</span>
+							<span v-if="m.designation" class="text-xs text-ink-soft truncate">{{ m.designation }}</span>
+						</div>
 					</div>
-					<span class="text-sm text-ink-soft">{{ m.present ?? 0 }} present</span>
+					<div class="flex items-center gap-4 shrink-0">
+						<!-- present / absent / leave for the selected month -->
+						<div class="hidden sm:flex items-center gap-2.5 text-xs">
+							<span class="text-info-ink" :title="`${m.present ?? 0} present`">{{ m.present ?? 0 }}P</span>
+							<span class="text-warn-ink" :title="`${m.absent ?? 0} absent`">{{ m.absent ?? 0 }}A</span>
+							<span class="text-ink-soft" :title="`${m.leave ?? 0} on leave`">{{ m.leave ?? 0 }}L</span>
+						</div>
+						<div class="flex flex-col items-end gap-1 w-[92px]">
+							<span class="text-xs font-medium tabular-nums">{{ hrs(m.worked_hours) }} / {{ hrs(m.expected_hours) }}h</span>
+							<div class="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+								<div class="h-full bg-ink/80 rounded-full" :style="{ width: pct(m) + '%' }" />
+							</div>
+						</div>
+					</div>
 				</div>
 				<EmptyState v-if="!list.length">No team attendance to show.</EmptyState>
 			</Card>
@@ -56,6 +72,15 @@ watch(
 	},
 	{ immediate: true }
 )
+
+// Round hours for a compact "worked / expected" readout.
+const hrs = (n) => (Math.round((Number(n) || 0) * 10) / 10).toString()
+// Worked-vs-expected fill; prefer the backend percent, fall back to the ratio.
+const pct = (m) => {
+	if (m.percent != null) return Math.max(0, Math.min(100, Number(m.percent)))
+	const exp = Number(m.expected_hours) || 0
+	return exp ? Math.max(0, Math.min(100, (Number(m.worked_hours || 0) / exp) * 100)) : 0
+}
 
 function openMember(m) {
 	drill.value = m.employee

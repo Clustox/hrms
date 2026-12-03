@@ -52,6 +52,7 @@ import { ref, computed, onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
+import { useOpenOnNew } from "@/composables/useOpenOnNew"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
@@ -81,6 +82,7 @@ const tabs = computed(() => {
 })
 
 onMounted(() => mountProbe("leaves"))
+useOpenOnNew(sheetOpen)
 watch(
 	() => session.employee,
 	(e) => {
