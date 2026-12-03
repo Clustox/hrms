@@ -139,6 +139,18 @@ jinja = {
 # before_install = "hrms.install.before_install"
 after_install = "hrms.install.after_install"
 after_migrate = [
+	# ATS: custom fields on Department / Job Opening / Job Applicant (idempotent)
+	"hrms.ats.setup.apply_custom_fields",
+	"hrms.ats.setup.seed_defaults",
+	"hrms.ats.setup.seed_drop_reasons",
+	"hrms.ats.setup.enable_change_history",
+	"hrms.ats.setup.set_feedback_recommendations",
+	"hrms.ats.setup.set_list_columns",
+	"hrms.ats.job_list.backfill_salary_display",
+	"hrms.ats.job_list.ensure_jobs_board",
+	"hrms.ats.setup.set_default_views",
+	"hrms.ats.roles.apply_roles_and_permissions",
+	"hrms.ats.mail.seed_email_templates",
 	"hrms.setup.update_select_perm_after_install",
 	"hrms.cx360.setup.place_cx360_workspace",
 ]
@@ -186,6 +198,13 @@ before_app_uninstall = "hrms.setup.before_app_uninstall"
 # Team-lead visibility: employee request doctypes are scoped to the owning
 # employee + their direct reports (HR/admin see all). See request_visibility.py.
 permission_query_conditions = {
+	# ATS: guests only see what is shared with them (hrms/ats/permissions.py)
+	"Job Opening": "hrms.ats.permissions.job_opening_query",
+	"Job Applicant": "hrms.ats.permissions.job_applicant_query",
+	"Candidate": "hrms.ats.permissions.candidate_query",
+	"Interview": "hrms.ats.permissions.interview_query",
+	"Interview Feedback": "hrms.ats.permissions.interview_feedback_query",
+	"Kanban Board": "hrms.ats.permissions.kanban_board_query",
 	"Leave Application": "hrms.request_visibility.leave_application_query",
 	"Attendance Request": "hrms.request_visibility.attendance_request_query",
 	"Shift Request": "hrms.request_visibility.shift_request_query",
@@ -194,6 +213,12 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"Job Opening": "hrms.ats.permissions.job_opening_has_permission",
+	"Job Applicant": "hrms.ats.permissions.job_applicant_has_permission",
+	"Candidate": "hrms.ats.permissions.candidate_has_permission",
+	"Interview": "hrms.ats.permissions.interview_has_permission",
+	"Interview Feedback": "hrms.ats.permissions.interview_feedback_has_permission",
+	"Kanban Board": "hrms.ats.permissions.kanban_board_has_permission",
 	"Leave Application": "hrms.request_visibility.has_permission",
 	"Attendance Request": "hrms.request_visibility.has_permission",
 	"Shift Request": "hrms.request_visibility.has_permission",
@@ -254,6 +279,11 @@ doc_events = {
 		],
 		"on_trash": "hrms.overrides.company.handle_linked_docs",
 	},
+	# Keeps the department dropdown on the Job Requisition web form current.
+	"Department": {
+		"on_update": "hrms.hr.doctype.job_requisition.job_requisition.sync_web_form_departments",
+		"on_trash": "hrms.hr.doctype.job_requisition.job_requisition.sync_web_form_departments",
+	},
 	"Holiday List": {
 		"on_update": "hrms.utils.holiday_list.invalidate_cache",
 		"on_trash": "hrms.utils.holiday_list.invalidate_cache",
@@ -293,6 +323,7 @@ doc_events = {
 		"on_update": [
 			"hrms.overrides.employee_master.update_approver_role",
 			"hrms.overrides.employee_master.publish_update",
+			"hrms.hr.doctype.job_requisition.job_requisition.sync_web_form_departments",
 		],
 		"after_insert": [
 			"hrms.overrides.employee_master.update_job_applicant_and_offer",
@@ -332,12 +363,63 @@ doc_events = {
 	# the acknowledgement + agent replies reach the employee (see helpdesk_router).
 	"HD Ticket": {"before_validate": "hrms.helpdesk_router.set_requester_from_contact"},
 	"Appraisal": {"on_submit": "hrms.telemetry.on_appraisal_submit"},
-	"Interview": {"on_submit": "hrms.telemetry.on_interview_submit"},
+	# ATS: a reschedule made in Google Calendar moves the interview too
+	"Event": {"on_update": "hrms.ats.interview_calendar.follow_event_time"},
+	"Interview": {
+		"on_submit": "hrms.telemetry.on_interview_submit",
+		# ATS: the interview's calendar Event follows it
+		"after_insert": "hrms.ats.interview_invite.send_invitation",
+		"validate": "hrms.ats.interview_calendar.warn_about_conflicts",
+		"on_update": "hrms.ats.interview_calendar.sync_interview_event",
+		"on_cancel": "hrms.ats.interview_calendar.sync_interview_event",
+		"on_discard": "hrms.ats.interview_calendar.sync_interview_event",
+	},
 	# ---- Activation telemetry: post-install setup funnel (first-time milestones) ----
 	"Shift Type": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Leave Type": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Salary Structure": {"after_insert": "hrms.telemetry.on_milestone_insert"},
-	"Job Opening": {"after_insert": "hrms.telemetry.on_milestone_insert"},
+	"Job Opening": {
+		"after_insert": "hrms.telemetry.on_milestone_insert",
+		# ATS: give every job its pipeline stages (copied from a template)
+		"validate": [
+			"hrms.ats.pipeline.setup_job_pipeline",
+			"hrms.ats.pipeline.guard_stage_changes",
+			"hrms.ats.job_list.set_salary_display",
+		],
+		"onload": "hrms.ats.activity.log_guest_view",
+		"on_update": [
+			"hrms.ats.pipeline.apply_stage_renames",
+			"hrms.ats.board.sync_job_board_on_save",
+			"hrms.ats.counters.refresh_for_job",
+		],
+	},
+	# ATS: what guests write is logged (hrms/ats/activity.py)
+	"Comment": {"after_insert": ["hrms.ats.activity.log_guest_note", "hrms.ats.notifications.new_note"]},
+	"Interview Feedback": {"after_insert": "hrms.ats.activity.log_guest_feedback"},
+	"Candidate": {
+		"onload": "hrms.ats.activity.log_guest_view",
+		"on_update": [
+			"hrms.ats.candidates.sync_applicant_card_fields",
+			"hrms.ats.resume.queue_resume_text",
+		],
+	},
+	# ATS: stage history is removed together with its applicant
+	"Job Applicant": {
+		"onload": "hrms.ats.activity.log_guest_view",
+		"before_insert": "hrms.ats.candidates.link_candidate",
+		"after_insert": "hrms.ats.notifications.new_candidate",
+		"validate": "hrms.ats.pipeline.validate_applicant",
+		"on_update": [
+			"hrms.ats.pipeline.log_pending_stage_change",
+			"hrms.ats.counters.refresh_for_applicant",
+			"hrms.ats.resume_profile.push_profile_to_candidate",
+		],
+		"after_delete": "hrms.ats.counters.refresh_for_applicant",
+		"on_trash": [
+			"hrms.ats.pipeline.delete_applicant_stage_log",
+			"hrms.ats.board.remove_from_board_order",
+		],
+	},
 	"Appraisal Cycle": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Employee Onboarding": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Salary Slip": {"on_submit": "hrms.telemetry.on_milestone_submit"},
@@ -363,6 +445,8 @@ scheduler_events = {
 		"hrms.hr.doctype.daily_work_summary_group.daily_work_summary_group.trigger_emails",
 		# Clustox: a post-midnight check-out arriving after the day's Attendance was made
 		"hrms.overnight_attendance.reconcile_recent",
+		# ATS: candidates' answers to interview invitations
+		"hrms.ats.interview_calendar.poll_rsvps",
 	],
 	"hourly_long": [
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
@@ -370,6 +454,8 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
 	],
 	"daily": [
+		# ATS: guests whose access expired lose their guest roles
+		"hrms.ats.guest_access.sync_expired_grants",
 		"hrms.controllers.employee_reminders.send_birthday_reminders",
 		"hrms.controllers.employee_reminders.send_work_anniversary_reminders",
 		# Clustox: personal birthday/anniversary greetings + probation reminders
@@ -459,6 +545,10 @@ override_whitelisted_methods = {
 # along with any modifications made in other Frappe apps
 override_doctype_dashboards = {
 	"Employee": "hrms.overrides.dashboard_overrides.get_dashboard_for_employee",
+	"Department": "hrms.overrides.dashboard_overrides.get_dashboard_for_department",
+	"Job Opening": "hrms.overrides.dashboard_overrides.hide_connections_from_guests",
+	"Job Applicant": "hrms.overrides.dashboard_overrides.hide_connections_from_guests",
+	"Candidate": "hrms.overrides.dashboard_overrides.hide_connections_from_guests",
 	"Holiday List": "hrms.overrides.dashboard_overrides.get_dashboard_for_holiday_list",
 	"Task": "hrms.overrides.dashboard_overrides.get_dashboard_for_project",
 	"Project": "hrms.overrides.dashboard_overrides.get_dashboard_for_project",
