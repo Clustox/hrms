@@ -29,3 +29,29 @@ test("expenses screen lists claims and submits with a required expense type", as
 	await page.locator('[data-testid="exp-submit"]').click()
 	await expect(page.locator("body")).toContainText("Expense claim submitted")
 })
+
+test("approved-but-unpaid claims show under the Approved filter, not Pending", async ({ page }) => {
+	await mockApi(page, {
+		...base,
+		"frappe.client.get_list": (p) =>
+			p.doctype === "Expense Claim Type"
+				? [{ name: "Travel" }]
+				: [
+						// workflow status "Unpaid" but approval_status "Approved" -> belongs under Approved
+						{ name: "EXP-A", posting_date: "2026-11-20", total_claimed_amount: 4500, status: "Unpaid", approval_status: "Approved" },
+						// awaiting approval
+						{ name: "EXP-D", posting_date: "2026-11-21", total_claimed_amount: 300, status: "Draft", approval_status: "Draft" },
+				  ],
+	})
+	await page.goto("/expenses")
+	await page.waitForSelector('[data-testid="expenses"]')
+	await expect(page.locator('[data-testid="expense-item"]')).toHaveCount(2)
+
+	await page.locator('[data-testid="filter-approved"]').click()
+	await expect(page.locator('[data-testid="expense-item"]')).toHaveCount(1)
+	await expect(page.locator('[data-testid="expense-item"]')).toContainText("4,500")
+
+	await page.locator('[data-testid="filter-pending"]').click()
+	await expect(page.locator('[data-testid="expense-item"]')).toHaveCount(1)
+	await expect(page.locator('[data-testid="expense-item"]')).toContainText("300")
+})

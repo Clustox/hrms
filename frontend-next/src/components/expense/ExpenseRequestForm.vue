@@ -90,11 +90,22 @@ function onFile(e) {
 	file.value = (e.target.files && e.target.files[0]) || null
 }
 
-const canSubmit = computed(() => !pending.value && !!type.value && !!amount.value && !!date.value)
+const canSubmit = computed(
+	() =>
+		!pending.value &&
+		!!type.value &&
+		!!amount.value &&
+		!!date.value &&
+		// the backend rejects the insert when an expense approver is mandatory and none is set
+		(!approverMandatory.value || !!approver.value)
+)
 
 async function submit() {
 	if (!canSubmit.value) return
 	pending.value = true
+	// Claim is created first; the receipt is a second call. If the insert succeeds we
+	// must not report the whole operation as failed (that makes the employee resubmit
+	// and create a duplicate) — the claim already exists.
 	try {
 		const res = await call("frappe.client.insert", {
 			doc: {
@@ -115,8 +126,15 @@ async function submit() {
 				],
 			},
 		})
-		if (file.value && res && res.name)
-			await attachFileToDoc(file.value, { doctype: "Expense Claim", name: res.name })
+		if (file.value && res && res.name) {
+			try {
+				await attachFileToDoc(file.value, { doctype: "Expense Claim", name: res.name })
+			} catch (upErr) {
+				toastBus.emit({ type: "error", message: "Claim created, but the receipt didn't upload — open the claim and re-attach it." })
+				emit("submitted")
+				return
+			}
+		}
 		toastBus.emit({ type: "success", message: "Expense claim submitted" })
 		emit("submitted")
 	} catch (e) {

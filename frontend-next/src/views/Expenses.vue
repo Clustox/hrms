@@ -72,11 +72,16 @@ function load() {
 onMounted(() => mountProbe("expenses"))
 watch(() => session.employee, load, { immediate: true })
 
+// Pill text: the workflow/payment status (Draft/Submitted/Paid/Unpaid/…) is the most
+// informative label for the row.
 const claimStatus = (c) => c.status || c.approval_status || ""
+// Filtering/counting use the APPROVAL dimension instead: an approved claim can still be
+// "Unpaid" in `status`, and must land under Approved, not Pending.
+const approvalStatus = (c) => c.approval_status || c.status || ""
 const allClaims = computed(() => claims.data.value || [])
-const filteredClaims = computed(() => allClaims.value.filter((c) => matchesStatus(status.value, claimStatus(c))))
+const filteredClaims = computed(() => allClaims.value.filter((c) => matchesStatus(status.value, approvalStatus(c))))
 const tabs = computed(() => {
-	const counts = countByStatus(allClaims.value, claimStatus)
+	const counts = countByStatus(allClaims.value, approvalStatus)
 	return STATUS_TABS.map((t) => ({ ...t, count: counts[t.key] }))
 })
 

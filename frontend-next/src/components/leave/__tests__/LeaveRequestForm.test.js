@@ -108,6 +108,36 @@ describe("LeaveRequestForm", () => {
 		})
 	})
 
+	it("blocks submit when an approver is mandatory but none is available", async () => {
+		call.mockImplementation((method) => {
+			if (method === "hrms.api.get_leave_approval_details")
+				return Promise.resolve({ leave_approver: "", leave_approver_name: "", is_mandatory: 1, department_approvers: [] })
+			if (method === "frappe.client.insert") return Promise.resolve({ name: "LV-NEW" })
+			return Promise.resolve(null)
+		})
+		const w = mountForm(10)
+		await flushPromises()
+		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
+		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await flushPromises()
+		expect(w.find('[data-testid="leave-submit"]').attributes("disabled")).toBeDefined()
+	})
+
+	it("still finalizes (no duplicate) when the attachment upload fails", async () => {
+		attachFileToDoc.mockRejectedValueOnce(new Error("mime rejected"))
+		const w = mountForm(10)
+		await flushPromises()
+		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
+		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await flushPromises()
+		await attachFile(w, new File(["x"], "doc.pdf", { type: "application/pdf" }))
+		await w.find("form").trigger("submit.prevent")
+		await flushPromises()
+		const inserts = call.mock.calls.filter((c) => c[0] === "frappe.client.insert")
+		expect(inserts).toHaveLength(1)
+		expect(w.emitted("submitted")).toBeTruthy()
+	})
+
 	it("blocks submit when the request exceeds the balance", async () => {
 		const w = mountForm(1)
 		await flushPromises()

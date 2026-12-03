@@ -152,12 +152,18 @@ const canSubmit = computed(
 		to.value &&
 		to.value >= from.value &&
 		!summary.value.over &&
-		(!medicalDocRequired.value || !!file.value)
+		(!medicalDocRequired.value || !!file.value) &&
+		// the backend rejects the insert itself when an approver is mandatory and none is set
+		(!approverMandatory.value || !!approver.value)
 )
 
 async function submit() {
 	if (!canSubmit.value) return
 	pending.value = true
+	// The Leave Application is created first; the attachment is a second call. If the
+	// insert succeeds we must NOT report the whole thing as failed (that makes the
+	// employee resubmit and create a duplicate) — the draft already exists.
+	let created = false
 	try {
 		const res = await call("frappe.client.insert", {
 			doc: {
@@ -174,8 +180,18 @@ async function submit() {
 				description: reason.value.trim() || `${leaveType.value} request`,
 			},
 		})
-		if (file.value && res && res.name)
-			await attachFileToDoc(file.value, { doctype: "Leave Application", name: res.name })
+		created = !!(res && res.name)
+		if (file.value && created) {
+			try {
+				await attachFileToDoc(file.value, { doctype: "Leave Application", name: res.name })
+			} catch (upErr) {
+				// Draft exists but the document didn't attach — tell the truth so they
+				// re-attach from the request instead of filing it again.
+				toastBus.emit({ type: "error", message: "Leave created, but the attachment didn't upload — open the request and re-attach it." })
+				emit("submitted")
+				return
+			}
+		}
 		toastBus.emit({ type: "success", message: "Leave request submitted" })
 		emit("submitted")
 	} catch (e) {

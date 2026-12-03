@@ -79,6 +79,35 @@ describe("ExpenseRequestForm", () => {
 		expect(doc.expenses[0].amount).toBe(1200)
 	})
 
+	it("blocks submit when an expense approver is mandatory but none is available", async () => {
+		call.mockImplementation((method) => {
+			if (method === "hrms.api.get_expense_approval_details")
+				return Promise.resolve({ expense_approver: "", expense_approver_name: "", is_mandatory: 1, department_approvers: [] })
+			if (method === "frappe.client.insert") return Promise.resolve({ name: "EXP-NEW" })
+			return Promise.resolve(null)
+		})
+		const w = mountForm()
+		await flushPromises()
+		await w.find('[data-testid="exp-amount"]').setValue("500")
+		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await flushPromises()
+		expect(w.find('[data-testid="exp-submit"]').attributes("disabled")).toBeDefined()
+	})
+
+	it("still finalizes (no duplicate) when the receipt upload fails", async () => {
+		attachFileToDoc.mockRejectedValueOnce(new Error("mime rejected"))
+		const w = mountForm()
+		await flushPromises()
+		await w.find('[data-testid="exp-amount"]').setValue("500")
+		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await attachFile(w, new File(["r"], "receipt.pdf", { type: "application/pdf" }))
+		await w.find("form").trigger("submit.prevent")
+		await flushPromises()
+		const inserts = call.mock.calls.filter((c) => c[0] === "frappe.client.insert")
+		expect(inserts).toHaveLength(1)
+		expect(w.emitted("submitted")).toBeTruthy()
+	})
+
 	it("uploads the receipt against the new claim after insert", async () => {
 		const w = mountForm()
 		await flushPromises()
