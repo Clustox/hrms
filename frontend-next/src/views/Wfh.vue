@@ -24,6 +24,7 @@
 					<Pill :tone="tone(r.status)">{{ r.status || "Pending" }}</Pill>
 				</div>
 				<EmptyState v-if="!filteredRequests.length">{{ allRequests.length ? "No requests match this filter." : "No WFH requests yet." }}</EmptyState>
+				<LoadMore :show="hasMore" :loading="loadingMore" @more="loadMore" />
 			</div>
 		</Card>
 
@@ -39,10 +40,12 @@ import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
 import { useOpenOnNew } from "@/composables/useOpenOnNew"
+import { useLoadMore } from "@/composables/useLoadMore"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import FilterTabs from "@/components/ui/FilterTabs.vue"
 import RequestForm from "@/components/attendance/RequestForm.vue"
@@ -55,14 +58,15 @@ const requests = useResource({ url: "frappe.client.get_list" })
 
 function load() {
 	if (!session.employee) return
-	requests.fetch({
+	return requests.fetch({
 		doctype: "Attendance Request",
 		filters: JSON.stringify({ employee: session.employee, reason: "Work From Home" }),
 		fields: JSON.stringify(["name", "from_date", "to_date", "status", "explanation"]),
 		order_by: "creation desc",
-		limit_page_length: 50,
+		limit_page_length: limit.value,
 	})
 }
+const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => allRequests.value, 50)
 onMounted(() => mountProbe("wfh"))
 useOpenOnNew(sheetOpen)
 watch(() => session.employee, load, { immediate: true })

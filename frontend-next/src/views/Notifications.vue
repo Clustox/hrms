@@ -19,6 +19,7 @@
 				:icon="ICON_BELL"
 				hint="Alerts about your leaves, attendance and approvals will show up here."
 			>You're all caught up</EmptyState>
+			<LoadMore :show="hasMore" :loading="loadingMore" @more="loadMore" />
 		</Card>
 	</div>
 </template>
@@ -28,8 +29,10 @@ import { onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
+import { useLoadMore } from "@/composables/useLoadMore"
 import Card from "@/components/ui/Card.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 
 const ICON_BELL = "M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"
 
@@ -38,14 +41,15 @@ const list = useResource({ url: "frappe.client.get_list" })
 
 function load() {
 	if (!session.user) return
-	list.fetch({
+	return list.fetch({
 		doctype: "Notification Log",
 		filters: JSON.stringify({ for_user: session.user }),
 		fields: JSON.stringify(["name", "subject", "creation", "read"]),
 		order_by: "creation desc",
-		limit_page_length: 20,
+		limit_page_length: limit.value,
 	})
 }
+const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => list.data.value || [], 20)
 onMounted(() => mountProbe("notifications"))
 watch(() => session.user, load, { immediate: true })
 

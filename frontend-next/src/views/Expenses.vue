@@ -24,6 +24,7 @@
 					<Pill :tone="tone(claimStatus(c))">{{ claimStatus(c) || "Draft" }}</Pill>
 				</div>
 				<EmptyState v-if="!filteredClaims.length">{{ allClaims.length ? "No claims match this filter." : "No expense claims yet." }}</EmptyState>
+				<LoadMore :show="hasMore" :loading="loadingMore" @more="loadMore" />
 			</div>
 		</Card>
 
@@ -44,10 +45,12 @@ import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
 import { useOpenOnNew } from "@/composables/useOpenOnNew"
+import { useLoadMore } from "@/composables/useLoadMore"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import FilterTabs from "@/components/ui/FilterTabs.vue"
 import ExpenseRequestForm from "@/components/expense/ExpenseRequestForm.vue"
@@ -61,15 +64,17 @@ const expenseTypes = useResource({ url: "frappe.client.get_list" })
 
 function load() {
 	if (!session.employee) return
-	claims.fetch({
+	const p = claims.fetch({
 		doctype: "Expense Claim",
 		filters: JSON.stringify({ employee: session.employee }),
 		fields: JSON.stringify(["name", "posting_date", "total_claimed_amount", "approval_status", "status", "remark"]),
 		order_by: "creation desc",
-		limit_page_length: 50,
+		limit_page_length: limit.value,
 	})
 	expenseTypes.fetch({ doctype: "Expense Claim Type", fields: JSON.stringify(["name"]), limit_page_length: 50 })
+	return p
 }
+const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => allClaims.value, 50)
 onMounted(() => mountProbe("expenses"))
 useOpenOnNew(sheetOpen)
 watch(() => session.employee, load, { immediate: true })

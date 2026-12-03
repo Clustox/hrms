@@ -38,6 +38,7 @@
 					<Pill :tone="tone(l.status)">{{ l.status }}</Pill>
 				</div>
 				<EmptyState v-if="!filteredLeaves.length">{{ allLeaves.length ? "No leaves match this filter." : "No leaves yet." }}</EmptyState>
+				<LoadMore :show="hasMore" :loading="loadingMore" @more="loadMore" />
 			</div>
 		</Card>
 
@@ -53,11 +54,13 @@ import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
 import { useOpenOnNew } from "@/composables/useOpenOnNew"
+import { useLoadMore } from "@/composables/useLoadMore"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import ProgressBar from "@/components/ui/ProgressBar.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import FilterTabs from "@/components/ui/FilterTabs.vue"
 import LeaveRequestForm from "@/components/leave/LeaveRequestForm.vue"
@@ -81,13 +84,19 @@ const tabs = computed(() => {
 	return STATUS_TABS.map((t) => ({ ...t, count: c[t.key] }))
 })
 
+function load() {
+	if (!session.employee) return
+	return myLeaves.fetch({ employee: session.employee, limit: limit.value })
+}
+const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => allLeaves.value, 50)
+
 onMounted(() => mountProbe("leaves"))
 useOpenOnNew(sheetOpen)
 watch(
 	() => session.employee,
 	(e) => {
 		if (e) {
-			myLeaves.fetch({ employee: e, limit: 50 })
+			load()
 			holidays.fetch({ employee: e })
 		}
 	},
@@ -103,7 +112,7 @@ const tone = (s) => ({ Approved: "success", Pending: "info", Rejected: "neutral"
 function onSubmitted() {
 	sheetOpen.value = false
 	if (session.employee) {
-		myLeaves.fetch({ employee: session.employee, limit: 50 })
+		load()
 		leaveBalance.reload()
 	}
 }

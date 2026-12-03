@@ -23,6 +23,7 @@
 					:icon="ICON_PAYSLIP"
 					hint="Your monthly payslips appear here once HR runs payroll. Nothing to show for now."
 				>No payslips yet</EmptyState>
+				<LoadMore :show="hasMore" :loading="loadingMore" class="my-3" @more="loadMore" />
 			</div>
 		</Card>
 	</div>
@@ -33,9 +34,11 @@ import { onMounted, watch } from "vue"
 import { useResource } from "@/data/useResource"
 import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
+import { useLoadMore } from "@/composables/useLoadMore"
 import Card from "@/components/ui/Card.vue"
 import Pill from "@/components/ui/Pill.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 
 const ICON_PAYSLIP = "M3 10 12 4l9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"
 
@@ -44,14 +47,15 @@ const slips = useResource({ url: "frappe.client.get_list" })
 
 function load() {
 	if (!session.employee) return
-	slips.fetch({
+	return slips.fetch({
 		doctype: "Salary Slip",
 		filters: JSON.stringify({ employee: session.employee }),
 		fields: JSON.stringify(["name", "start_date", "end_date", "net_pay", "docstatus"]),
 		order_by: "start_date desc",
-		limit_page_length: 12,
+		limit_page_length: limit.value,
 	})
 }
+const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => slips.data.value || [], 12)
 onMounted(() => mountProbe("salary"))
 watch(() => session.employee, load, { immediate: true })
 
