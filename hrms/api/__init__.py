@@ -1565,3 +1565,65 @@ def bulk_decision(items: str, decision: str) -> dict:
 			frappe.db.rollback()
 			failed.append({"name": name, "error": str(e)})
 	return {"done": done, "failed": failed}
+
+
+# ---------------------------------------------------------------------------
+# Employee self-service profile edits (approved employees)
+# ---------------------------------------------------------------------------
+
+# Fields an approved employee may edit on their OWN Employee record via the
+# self-service Profile page. Deliberately narrow and self-service-safe:
+# contact + emergency details, a short personal set, and the Education /
+# External Work History child tables. NEVER bank, salary, CNIC, DOB, status,
+# department or anything HR owns. Several of these sit at Employee permlevel 1
+# (ESS has read-only), so the save authorizes the caller as the record's own
+# owner and then writes with ignore_permissions -- the same controlled-bypass
+# pattern as hrms.onboarding.save_onboarding_fields, minus the onboarding-
+# status gate (this is for employees PAST onboarding).
+SELF_EDITABLE_PROFILE_FIELDS = {
+	"cell_number",
+	"personal_email",
+	"current_address",
+	"permanent_address",
+	"person_to_be_contacted",
+	"emergency_phone_number",
+	"relation",
+	"marital_status",
+	"bio",
+	"education",
+	"external_work_history",
+}
+
+
+@frappe.whitelist()
+def save_profile_fields(values: dict | str) -> dict:
+	"""Owner-only self-service save of a restricted field set on the CALLER'S
+	OWN Employee record, regardless of onboarding status.
+
+	The employee is resolved from the session (never an arbitrary name), so a
+	caller can only ever write their own record. The writable set is enforced
+	here; the save runs ignore_permissions to clear the permlevel-1 field
+	restrictions ESS logins hit (see setup/permissions/apply_self_service.py).
+	Must never be widened into a generic set-any-field endpoint.
+	"""
+	import json
+
+	if isinstance(values, str):
+		values = json.loads(values)
+	if not isinstance(values, dict) or not values:
+		frappe.throw(_("Nothing to save."))
+
+	employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
+	if not employee:
+		frappe.throw(_("No employee record is linked to your account."), frappe.PermissionError)
+
+	invalid = set(values.keys()) - SELF_EDITABLE_PROFILE_FIELDS
+	if invalid:
+		frappe.throw(_("These fields can't be edited here: {0}").format(", ".join(sorted(invalid))))
+
+	emp = frappe.get_doc("Employee", employee)
+	for fieldname, value in values.items():
+		emp.set(fieldname, value)
+	emp.save(ignore_permissions=True)
+	frappe.db.commit()
+	return {"ok": True, "employee": employee}
