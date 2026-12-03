@@ -74,9 +74,9 @@ class TestImporter(IntegrationTestCase):
 		self.assertEqual((report["created"], report["skipped"]), (1, 1))
 
 	def test_a_dropped_reason_drops_the_candidate_with_it(self):
-		import_rows([self.row(stage="Technical Assessment", dropped_reason="Candidate withdrew")], dry_run=False)
+		import_rows([self.row(stage="Technical Assessment", dropped_reason="Rejected the offer")], dry_run=False)
 		(applicant,) = self.applicants()
-		self.assertEqual((applicant.is_dropped, applicant.drop_reason), (1, "Candidate withdrew"))
+		self.assertEqual((applicant.is_dropped, applicant.drop_reason), (1, "Rejected the offer"))
 
 	def test_every_kind_of_bad_row_is_reported_with_its_row_number(self):
 		report = import_rows(
@@ -100,10 +100,10 @@ class TestImporter(IntegrationTestCase):
 
 	def test_an_unknown_job_is_created_with_the_default_pipeline(self):
 		title = f"_Test Brand New Job {uid()}"
-		report = import_rows([self.row(job_title=title, stage="Hired", positions="3")], dry_run=False)
+		report = import_rows([self.row(job_title=title, stage="Onboarding", positions="3")], dry_run=False)
 		self.assertEqual((report["jobs_created"], report["created"]), (1, 1))
 		job = frappe.get_doc("Job Opening", {"job_title": title})
-		self.assertEqual(len(job.pipeline_stages), 15)
+		self.assertEqual(len(job.pipeline_stages), 12)
 		self.assertEqual((job.vacancies, job.headcount), (3, "3 - 1"))  # 3 positions, the one imported is Hired
 
 	def test_a_stage_that_a_new_job_does_not_have_is_reported_and_the_job_is_not_kept(self):

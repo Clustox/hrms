@@ -21,6 +21,9 @@ CARD_FIELDS = [
 	"applicant_rating",
 	"applied_on",
 	"stage_entered_date",
+	# not shown as text: the card badges (time since applied, time in stage) are worked out from these
+	"stage_entered_on",
+	"creation",
 ]
 HIDE_DROPPED_FILTER = [["Job Applicant", "is_dropped", "=", 0]]
 
@@ -60,6 +63,25 @@ def upgrade_hiring_pipeline_board() -> bool:
 	if board.field_name == STAGE_FIELD:
 		return False
 	apply_pipeline_definition(board)
+	board.save(ignore_permissions=True)
+	return True
+
+
+def sync_hiring_pipeline_columns() -> bool:
+	"""Make the shared Hiring Pipeline board's columns the stages of the default pipeline again (after the
+	default changed). Only the columns are touched, not the board's filters or card fields. Returns True
+	when something changed."""
+	if not frappe.db.exists("Kanban Board", BOARD_NAME):
+		return False
+	board = frappe.get_doc("Kanban Board", BOARD_NAME)
+	if board.field_name != STAGE_FIELD:
+		return False
+	wanted = default_columns()
+	if [c.column_name for c in board.columns] == wanted:
+		return False
+	board.set("columns", [])
+	for column_name in wanted:
+		board.append("columns", {"column_name": column_name, "status": "Active"})
 	board.save(ignore_permissions=True)
 	return True
 
@@ -137,3 +159,36 @@ def refresh_board_cards() -> int:
 			frappe.db.set_value("Kanban Board", name, "fields", wanted)
 			changed += 1
 	return changed
+
+
+def remove_from_board_order(doc, method=None):
+	"""Job Applicant on_trash: the board keeps each column's card order as a list of names. Take a
+	deleted applicant out of it, or the board shows a "Not found" popup for the missing card."""
+	for column in frappe.get_all(
+		"Kanban Board Column", filters={"order": ["like", f"%{doc.name}%"]}, fields=["name", "order"]
+	):
+		try:
+			names = json.loads(column.order or "[]")
+		except ValueError:
+			continue
+		kept = [n for n in names if n != doc.name]
+		if len(kept) != len(names):
+			frappe.db.set_value("Kanban Board Column", column.name, "order", json.dumps(kept))
+
+
+def clean_board_orders() -> int:
+	"""Drop names of applicants that no longer exist from every board column. Returns how many."""
+	existing = set(frappe.get_all("Job Applicant", pluck="name"))
+	removed = 0
+	for column in frappe.get_all("Kanban Board Column", filters={"order": ["is", "set"]}, fields=["name", "order"]):
+		try:
+			names = json.loads(column.order or "[]")
+		except ValueError:
+			continue
+		if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+			continue
+		kept = [n for n in names if n in existing]
+		if len(kept) != len(names):
+			removed += len(names) - len(kept)
+			frappe.db.set_value("Kanban Board Column", column.name, "order", json.dumps(kept))
+	return removed

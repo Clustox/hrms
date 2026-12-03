@@ -15,6 +15,10 @@
   "resume_section",
   "resume",
   "resume_text",
+  "profile_section",
+  "skills",
+  "education",
+  "work_history",
   "applications_section",
   "applications_html",
   "matching_section",
@@ -86,6 +90,27 @@
    "label": "Resume Text",
    "read_only": 1,
    "description": "Extracted from the resume for search."
+  },
+  {
+   "fieldname": "profile_section",
+   "fieldtype": "Section Break",
+   "label": "Profile",
+   "description": "Filled from the resume when it is uploaded. Check and correct it."
+  },
+  {
+   "fieldname": "skills",
+   "fieldtype": "Small Text",
+   "label": "Skills"
+  },
+  {
+   "fieldname": "education",
+   "fieldtype": "Text",
+   "label": "Education"
+  },
+  {
+   "fieldname": "work_history",
+   "fieldtype": "Text",
+   "label": "Work History"
   },
   {
    "fieldname": "applications_section",

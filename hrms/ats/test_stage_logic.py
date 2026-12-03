@@ -40,9 +40,32 @@ class TestStagePlacementAndMoves(IntegrationTestCase):
 		self.assertTrue(applicant.stage_entered_on)
 		self.assertEqual(history(applicant.name), [(None, "New Candidates")])
 
-	def test_new_applicant_with_status_is_placed_by_status(self):
+	def test_new_applicant_always_starts_in_the_first_stage_whatever_the_status(self):
 		applicant = new_applicant(self.job, "place.status@example.com", status="Shortlisted")
-		self.assertEqual(applicant.pipeline_stage, "Shortlisted (Phone Screening)")
+		self.assertEqual(applicant.pipeline_stage, "New Candidates")
+
+	def test_a_new_applicant_needs_a_job_opening(self):
+		frappe.flags.in_test = False  # the rule is off while tests run, so turn it on for this check
+		try:
+			with self.assertRaises(frappe.ValidationError):
+				frappe.get_doc(
+					{"doctype": "Job Applicant", "applicant_name": "No Job", "email_id": "no.job@example.com"}
+				).insert(ignore_permissions=True)
+			applicant = new_applicant(self.job, "keeps.job@example.com")
+			applicant.job_title = None
+			with self.assertRaises(frappe.ValidationError):
+				applicant.save(ignore_permissions=True)
+		finally:
+			frappe.flags.in_test = True
+
+	def test_applicant_saved_without_a_job_starts_in_the_first_stage_when_given_one(self):
+		applicant = frappe.get_doc(
+			{"doctype": "Job Applicant", "applicant_name": "Late Job", "email_id": "late.job@example.com"}
+		).insert(ignore_permissions=True)
+		self.assertFalse(applicant.pipeline_stage)
+		applicant.job_title = self.job
+		applicant.save(ignore_permissions=True)
+		self.assertEqual(applicant.pipeline_stage, "New Candidates")
 
 	def test_unknown_stage_is_rejected(self):
 		applicant = new_applicant(self.job, "unknown.stage@example.com")
@@ -57,7 +80,7 @@ class TestStagePlacementAndMoves(IntegrationTestCase):
 		self.assertEqual(history(applicant.name)[-1], ("New Candidates", "Technical Assessment"))
 
 		self.assertEqual(move_stage(applicant.name, "Offer Accepted").status, "Accepted")
-		self.assertEqual(move_stage(applicant.name, "Offer Rejected").status, "Rejected")
+		self.assertEqual(move_stage(applicant.name, "On Hold").status, "Hold")
 
 	def test_other_edits_do_not_touch_stage_time_or_history(self):
 		applicant = new_applicant(self.job, "other.edit@example.com")
@@ -105,7 +128,7 @@ class TestLegacyStatusWrites(IntegrationTestCase):
 		name = new_applicant(self.job, "legacy.hired@example.com").name
 		move_stage(name, "Final Interview")
 		doc = self.set_status(name, "Accepted")
-		self.assertEqual(doc.pipeline_stage, "Hired")
+		self.assertEqual(doc.pipeline_stage, "Onboarding")
 
 	def test_accepted_while_in_an_offer_stage_does_not_move(self):
 		name = new_applicant(self.job, "legacy.offer@example.com").name
@@ -122,12 +145,11 @@ class TestLegacyStatusWrites(IntegrationTestCase):
 		self.assertEqual(doc.drop_reason, DEFAULT_REJECT_REASON)
 		self.assertEqual(doc.dropped_at_stage, "Technical Assessment")
 
-	def test_declined_offer_moves_to_the_last_rejected_stage(self):
+	def test_declined_offer_moves_the_candidate_to_offer_rejected(self):
 		name = new_applicant(self.job, "legacy.declined@example.com").name
 		move_stage(name, "Offer Placed")
 		doc = self.set_status(name, "Rejected", source="Offer")
-		self.assertEqual(doc.pipeline_stage, "Offer Rejected")
-		self.assertEqual(doc.is_dropped, 0)
+		self.assertEqual((doc.pipeline_stage, doc.is_dropped, doc.status), ("Offer Rejected", 0, "Rejected"))
 		self.assertEqual(history(name)[-1], ("Offer Placed", "Offer Rejected"))
 
 	def test_hold_and_replied_never_move_the_candidate(self):

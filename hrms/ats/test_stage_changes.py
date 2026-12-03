@@ -57,7 +57,7 @@ class TestRenameStage(IntegrationTestCase):
 
 	def test_a_dropped_candidate_keeps_the_stage_they_were_dropped_from(self):
 		name = new_applicant(self.job, "rename.dropped@example.com").name
-		drop_applicant(name, "Candidate withdrew")
+		drop_applicant(name, "Rejected the offer")
 
 		row(self.job, "New Candidates").stage_name = "Applied"
 		self.job.save()
@@ -112,7 +112,7 @@ class TestDeleteStage(IntegrationTestCase):
 
 	def test_a_dropped_candidate_still_blocks_deleting_their_stage(self):
 		name = new_applicant(self.job, "delete.dropped@example.com").name
-		drop_applicant(name, "Candidate withdrew")
+		drop_applicant(name, "Rejected the offer")
 		self.remove("New Candidates")
 		with self.assertRaises(frappe.ValidationError):
 			self.job.save()

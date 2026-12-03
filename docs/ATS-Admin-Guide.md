@@ -30,7 +30,7 @@ Guests get their roles automatically when a job is shared with them and lose the
 ## 3. After every deployment
 
 1. Back up: `bench --site <site> backup --with-files`
-2. Update the code and run `bench --site <site> migrate`. It is safe to repeat. It creates the custom fields, roles, standard email templates, the 8 drop reasons, the default pipeline template and the sidebar entries.
+2. Update the code and run `bench --site <site> migrate`. It is safe to repeat. It creates the custom fields, roles, standard email templates, the 12 standard drop reasons, the default pipeline template and the sidebar entries.
 3. `bench build --app hrms` and `bench restart`.
 4. Make sure the scheduler is on: `bench --site <site> enable-scheduler`. Queued emails, the hourly calendar-answer check and the daily guest-expiry check all depend on it.
 5. Smoke test: open a job, move a candidate, send an email, schedule an interview.
@@ -40,7 +40,8 @@ Guests get their roles automatically when a job is shared with them and lose the
 * The standard pipeline is the 15 stages of the default template (Recruitment, Pipeline Template). Changing a template does not change jobs that already copied it.
 * Each job has its own stage table (Job Opening, Pipeline). Stages have a type (Active, Hired, Rejected), a status they map to, a "visible to guests" flag, required fields before a candidate may enter, and an optional email template sent automatically on entry.
 * A stage with candidates in it cannot be deleted. Renaming a stage renames it on the candidates.
-* Dropping a candidate needs a reason (Recruitment, Drop Reason). Dropped candidates keep their stage and can be restored.
+* Drop is on the candidate's card menu and on the form (Pipeline menu). It opens "Reason to drop": pick a reason, add a note, click Drop. Admins add, rename or remove reasons through the "Manage drop reasons" link in that window. Dropped candidates keep their stage, are counted as dropped there, and can be restored. Remove (same menus) deletes the application from the job; the candidate's profile stays.
+* Resumes: when a resume (PDF, Word .docx or text) is attached to a candidate, the system reads it and fills the empty Profile fields (phone, skills, education, work history). It is rule based, not AI: it reads the resume's own headings, so check and correct the fields. Fields that already have a value are never replaced. **Auto-fill from Resume** on the Candidate form reads it again. **Download Resume (PDF)** (Candidate form, and Job Applicant under Pipeline) makes a standard-format resume from the profile to share with interviewers; it has no salary. On the Job Applicant form, attaching a resume fills the empty Full Name, Email Address, Phone Number, Last Job Title, Last Company, Skills, Education and Work Experience fields for you to check before saving; **Auto-fill from Resume** (with an option to replace fields that already have a value) does it again. The values you save go to the candidate's profile.
 * Counters on the job (Hired, In pipeline, Dropped, Headcount as "positions - filled") update on every move.
 
 ## 5. Google setup (once)
@@ -86,10 +87,13 @@ Mail to candidates is then sent from the recruiter's own address and recorded on
 
 ## 7. Interviews and the calendar
 
+* Scheduling an interview emails the candidate the **ATS Interview Invitation** template (edit it under Email Template), as the recruiter when their Gmail is connected, and records it on the candidate's timeline. If the email cannot be sent the interview is still saved and a warning shows. Google Calendar adds its own invitation when the recruiter has connected a Google Calendar.
 * Scheduling creates the event; rescheduling moves it; cancelling or discarding removes it and Google sends the cancellation.
 * A reschedule made in Google Calendar by the organiser moves the interview too.
 * The candidate's answer (Yes, No, Maybe) is read every hour and shown on the interview as Candidate Response.
-* When an interviewer is already busy (another interview, or something Frappe's own Google sync pulled for them) a warning shows on save. It does not block.
+* Availability uses Google's free/busy data through the recruiter's connected Google Calendar. A warning shows on save when an interviewer is busy at that time (another interview, something Frappe synced, or a busy block in their Google Calendar). It does not block.
+* Each interviewer's feedback ends in a **Recommendation**: Recommend, Reject or Not Recommend. (The interview's own status, Cleared or Rejected, is separate and unchanged.) Feedback given before this was added became Recommend (was Cleared) or Reject (was Rejected) on the next migrate.
+* **Check Availability** on the Interview form lists every busy slot of each interviewer on the interview's day, from Frappe and from Google, so the free time between is visible. Google shows free/busy only for calendars it lets the recruiter see (normally people in the same Workspace); other calendars are listed as "Google would not show this calendar". Without a connected Google Calendar only Frappe events are shown, and Google being unreachable never stops scheduling.
 
 ## 8. Guests
 

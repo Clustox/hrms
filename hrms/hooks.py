@@ -143,7 +143,11 @@ after_migrate = [
 	"hrms.ats.setup.seed_defaults",
 	"hrms.ats.setup.seed_drop_reasons",
 	"hrms.ats.setup.enable_change_history",
+	"hrms.ats.setup.set_feedback_recommendations",
 	"hrms.ats.setup.set_list_columns",
+	"hrms.ats.job_list.backfill_salary_display",
+	"hrms.ats.job_list.ensure_jobs_board",
+	"hrms.ats.setup.set_default_views",
 	"hrms.ats.roles.apply_roles_and_permissions",
 	"hrms.ats.mail.seed_email_templates",
 	"hrms.setup.update_select_perm_after_install",
@@ -363,6 +367,7 @@ doc_events = {
 	"Interview": {
 		"on_submit": "hrms.telemetry.on_interview_submit",
 		# ATS: the interview's calendar Event follows it
+		"after_insert": "hrms.ats.interview_invite.send_invitation",
 		"validate": "hrms.ats.interview_calendar.warn_about_conflicts",
 		"on_update": "hrms.ats.interview_calendar.sync_interview_event",
 		"on_cancel": "hrms.ats.interview_calendar.sync_interview_event",
@@ -378,6 +383,7 @@ doc_events = {
 		"validate": [
 			"hrms.ats.pipeline.setup_job_pipeline",
 			"hrms.ats.pipeline.guard_stage_changes",
+			"hrms.ats.job_list.set_salary_display",
 		],
 		"onload": "hrms.ats.activity.log_guest_view",
 		"on_update": [
@@ -405,9 +411,13 @@ doc_events = {
 		"on_update": [
 			"hrms.ats.pipeline.log_pending_stage_change",
 			"hrms.ats.counters.refresh_for_applicant",
+			"hrms.ats.resume_profile.push_profile_to_candidate",
 		],
 		"after_delete": "hrms.ats.counters.refresh_for_applicant",
-		"on_trash": "hrms.ats.pipeline.delete_applicant_stage_log",
+		"on_trash": [
+			"hrms.ats.pipeline.delete_applicant_stage_log",
+			"hrms.ats.board.remove_from_board_order",
+		],
 	},
 	"Appraisal Cycle": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Employee Onboarding": {"after_insert": "hrms.telemetry.on_milestone_insert"},

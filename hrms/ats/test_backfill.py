@@ -36,7 +36,7 @@ class TestBackfill(IntegrationTestCase):
 		self.assertEqual(get("Replied", "pipeline_stage"), "New Candidates")
 		self.assertEqual(get("Hold", "pipeline_stage"), "New Candidates")
 		self.assertEqual(get("Shortlisted", "pipeline_stage"), "Shortlisted (Phone Screening)")
-		self.assertEqual(get("Accepted", "pipeline_stage"), "Hired")
+		self.assertEqual(get("Accepted", "pipeline_stage"), "Onboarding")
 
 		self.assertEqual(get("Rejected", "is_dropped"), 1)
 		self.assertEqual(get("Rejected", "drop_reason"), LEGACY_REJECTED_REASON)
@@ -54,7 +54,7 @@ class TestBackfill(IntegrationTestCase):
 		stages = frappe.get_all("Job Pipeline Stage", filters={"parent": job.name}, order_by="idx asc", pluck="stage_name")
 		self.assertEqual(stages[0], "New Candidates")
 		self.assertEqual(stages[-1], "On Hold")
-		self.assertEqual(len(stages), 15)
+		self.assertEqual(len(stages), 12)
 
 	def test_same_person_on_two_jobs_shares_one_candidate(self):
 		job_a, job_b = legacy_job("_Test Backfill A"), legacy_job("_Test Backfill B")

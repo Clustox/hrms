@@ -4,6 +4,25 @@
 frappe.ui.form.on("Candidate", {
 	refresh: function (frm) {
 		frm.trigger("show_applications");
+		if (frm.is_new()) return;
+		if (frm.doc.resume && frm.has_perm("write")) {
+			frm.add_custom_button(__("Auto-fill from Resume"), () => {
+				frappe
+					.xcall("hrms.ats.resume_profile.autofill_from_resume", { candidate: frm.doc.name })
+					.then((filled) => {
+						frappe.show_alert({
+							message: filled.length ? __("Filled: {0}", [filled.join(", ")]) : __("Nothing new to fill in"),
+							indicator: filled.length ? "green" : "orange",
+						});
+						frm.reload_doc();
+					});
+			});
+		}
+		frm.add_custom_button(__("Download Resume (PDF)"), () => {
+			window.open(
+				"/api/method/hrms.ats.resume_profile.download_resume_pdf?candidate=" + encodeURIComponent(frm.doc.name),
+			);
+		});
 	},
 
 	show_applications: function (frm) {

@@ -44,9 +44,9 @@ class TestCandidateProfile(IntegrationTestCase):
 
 	def test_a_dropped_application_shows_its_reason(self):
 		first, _second = self.apply_to_both()
-		drop_applicant(first, "Candidate withdrew")
+		drop_applicant(first, "Rejected the offer")
 		application = next(a for a in get_applications(self.candidate(first)) if a.name == first)
-		self.assertEqual((application.is_dropped, application.drop_reason), (1, "Candidate withdrew"))
+		self.assertEqual((application.is_dropped, application.drop_reason), (1, "Rejected the offer"))
 
 	def test_the_form_receives_the_applications_on_load(self):
 		first, _second = self.apply_to_both()

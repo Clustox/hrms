@@ -89,9 +89,9 @@ class GuestFixture(IntegrationTestCase):
 
 		self.visible = applicant(self.job_a, "Technical Assessment")  # stage ticked for guests
 		self.hidden_stage = applicant(self.job_a)  # New Candidates: not ticked
-		self.rejected = applicant(self.job_a, "Rejected after Final Interview")
+		self.rejected = applicant(self.job_a, "On Hold")  # a stage that is not ticked for guests
 		self.dropped = applicant(self.job_a, "Final Interview")
-		drop_applicant(self.dropped, "Candidate withdrew")
+		drop_applicant(self.dropped, "Rejected the offer")
 		self.other_job = applicant(self.job_b, "Final Interview")
 
 	def candidate(self, applicant):
@@ -193,13 +193,13 @@ class TestVisibilityFollowsTheCandidate(GuestFixture):
 
 	def test_a_candidate_rejected_after_being_visible_disappears(self):
 		self.assertIn(self.visible, names(self.guest, "Job Applicant"))
-		move_stage(self.visible, "Rejected after Final Interview")
+		drop_applicant(self.visible, "Not Qualified")
 		self.assertNotIn(self.visible, names(self.guest, "Job Applicant"))
 		self.assertFalse(can_read(self.guest, "Job Applicant", self.visible))
 		self.assertEqual(names(self.guest, "Candidate"), [])
 
 	def test_dropping_hides_and_restoring_shows_again(self):
-		drop_applicant(self.visible, "Candidate withdrew")
+		drop_applicant(self.visible, "Rejected the offer")
 		self.assertEqual(names(self.guest, "Job Applicant"), [])
 		restore_applicant(self.visible)
 		self.assertEqual(names(self.guest, "Job Applicant"), [self.visible])
