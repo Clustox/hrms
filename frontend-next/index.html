@@ -4,6 +4,31 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 		<title>Clustox People</title>
+		<script>
+			// Cutover cleanup: the previous /hrms app was a Workbox PWA with a service
+			// worker at this scope. This app has none, so unregister any leftover worker
+			// and purge its caches to guarantee a fresh load. No-op once clean and where
+			// no service worker was ever registered (e.g. /hrms_next on dev).
+			if ("serviceWorker" in navigator) {
+				navigator.serviceWorker
+					.getRegistrations()
+					.then(function (regs) {
+						var had = false
+						regs.forEach(function (r) {
+							had = true
+							r.unregister()
+						})
+						if (had && window.caches) {
+							caches.keys().then(function (keys) {
+								keys.forEach(function (k) {
+									caches.delete(k)
+								})
+							})
+						}
+					})
+					.catch(function () {})
+			}
+		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
