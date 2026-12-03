@@ -26,6 +26,8 @@
 	--info-bar: #1d4ed8;
 	--holiday-bg: #dbe6fb;
 	--holiday-text: #1e3a8a;
+	--danger-bg: #fdecec;
+	--danger-text: #b42318;
 }
 
 :root[data-theme="dark"] {
@@ -53,4 +55,6 @@
 	--info-bar: #3b82f6;
 	--holiday-bg: #182238;
 	--holiday-text: #bfd2f5;
+	--danger-bg: #3a1a1a;
+	--danger-text: #fca5a5;
 }

@@ -1,0 +1,48 @@
+import { ref } from "vue"
+import { mount } from "@vue/test-utils"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { createPinia, setActivePinia } from "pinia"
+
+const pendingRows = ref([
+	{ id: "L1", doctype: "Leave Application", type: "Leave", employee_name: "Asad Ali", detail: "10 Dec · 1 day" },
+])
+const decidedRows = ref([
+	{ id: "L9", doctype: "Leave Application", type: "Leave", employee_name: "Mehwish Khan", detail: "1 Dec", status: "Rejected" },
+	{ id: "L8", doctype: "Leave Application", type: "Leave", employee_name: "Bilal Ahmed", detail: "2 Dec", status: "Approved" },
+])
+
+vi.mock("@/data/approvals", () => ({
+	useApprovals: () => ({ rows: pendingRows, loading: ref(false), decide: vi.fn(), bulkDecide: vi.fn(), reload: vi.fn() }),
+	useDecidedApprovals: () => ({ rows: decidedRows, loading: ref(false), reload: vi.fn() }),
+}))
+
+import Approvals from "@/views/Approvals.vue"
+
+const RouterLinkStub = { props: ["to"], template: "<a><slot /></a>" }
+
+function mountView() {
+	return mount(Approvals, { global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } } })
+}
+
+beforeEach(() => setActivePinia(createPinia()))
+
+describe("Approvals — pending vs decided history", () => {
+	it("shows the actionable pending queue by default", () => {
+		const w = mountView()
+		expect(w.find('[data-testid="select-all"]').exists()).toBe(true) // bulk actions available
+		expect(w.text()).toContain("Asad Ali")
+		expect(w.text()).not.toContain("Mehwish Khan") // decided rows not shown yet
+	})
+
+	it("switches to a read-only decided history with status pills", async () => {
+		const w = mountView()
+		await w.find('[data-testid="view-decided"]').trigger("click")
+
+		expect(w.text()).toContain("Mehwish Khan")
+		expect(w.text()).toContain("Approved")
+		expect(w.text()).toContain("Rejected")
+		// history is read-only: no select-all, no per-row checkbox, no bulk bar
+		expect(w.find('[data-testid="select-all"]').exists()).toBe(false)
+		expect(w.find('[data-testid="bulk-bar"]').exists()).toBe(false)
+	})
+})
