@@ -140,7 +140,8 @@
 import { ref, reactive, computed, watch } from "vue"
 import { useSessionStore } from "@/stores/session"
 import { useThemeStore } from "@/stores/theme"
-import { call } from "@/data/call"
+import { logout } from "@/data/auth"
+import { hardRedirect } from "@/utils/nav"
 import { getDoc } from "@/data/doc"
 import { saveProfileFields, getReportsToName } from "@/data/profile"
 import { maskAccount, profileCompleteness, tenureYears } from "@/utils/profile"
@@ -332,9 +333,9 @@ async function saveChild(fieldname, rows) {
 }
 
 async function signOut() {
-	try {
-		await call("logout")
-	} catch (e) {}
-	window.location.href = "/login"
+	await logout()
+	// Full reload to the in-app Login (fresh CSRF for the now-guest session). "/login" at the
+	// site root is Frappe's desk login; the People login lives under the app base.
+	hardRedirect("/login")
 }
 </script>

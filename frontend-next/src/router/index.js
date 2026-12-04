@@ -1,10 +1,11 @@
 import { createRouter, createWebHistory } from "vue-router"
 import { useUiStore } from "@/stores/ui"
+import { guardRoute } from "@/data/auth"
+import { APP_BASE as base } from "@/utils/nav"
 
-// Served at / under vite dev, and at a Frappe www page in prod — the mount path
-// matches the www page name (hrms_next.html -> /hrms_next on dev; the prod cutover
-// builds with VITE_ROUTER_BASE=/hrms to serve the makeover at the canonical /hrms).
-const base = import.meta.env.DEV ? "/" : (import.meta.env.VITE_ROUTER_BASE || "/hrms_next")
+// `base` (the router mount path) is the single source in utils/nav.js: "/" under vite dev,
+// and the Frappe www page name in prod (the cutover builds with VITE_ROUTER_BASE=/hrms to
+// serve the makeover at the canonical /hrms).
 
 const routes = [
 	{ path: "/", redirect: "/home" },
@@ -40,6 +41,10 @@ const router = createRouter({
 	history: createWebHistory(base),
 	routes,
 })
+
+// Auth gate: a logged-out (or expired) visitor is sent to the in-app Login instead of a
+// shell full of empty cards. Bare routes (Login, invalid-employee) are exempt.
+router.beforeEach(guardRoute)
 
 // Root fix for the stuck-modal bug: dismiss every overlay on each navigation.
 router.afterEach(() => {
