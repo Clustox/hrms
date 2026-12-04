@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia"
 
 const pendingRows = ref([
 	{ id: "L1", doctype: "Leave Application", type: "Leave", employee_name: "Asad Ali", detail: "10 Dec · 1 day" },
+	{ id: "P1", doctype: "Attendance Request", type: "Missed punch", employee_name: "Sana Tariq", detail: "Check-in · 11 Dec · 9:00 AM" },
 ])
 const decidedRows = ref([
 	{ id: "L9", doctype: "Leave Application", type: "Leave", employee_name: "Mehwish Khan", detail: "1 Dec", status: "Rejected" },
@@ -32,6 +33,16 @@ describe("Approvals — pending vs decided history", () => {
 		expect(w.find('[data-testid="select-all"]').exists()).toBe(true) // bulk actions available
 		expect(w.text()).toContain("Asad Ali")
 		expect(w.text()).not.toContain("Mehwish Khan") // decided rows not shown yet
+	})
+
+	it("filters the pending queue to missed-punch requests", async () => {
+		const w = mountView()
+		expect(w.text()).toContain("Sana Tariq") // visible under "All"
+		const tab = w.findAll("button").find((b) => b.text() === "Missed punch")
+		expect(tab).toBeTruthy()
+		await tab.trigger("click")
+		expect(w.text()).toContain("Sana Tariq")
+		expect(w.text()).not.toContain("Asad Ali") // leave row filtered out
 	})
 
 	it("switches to a read-only decided history with status pills", async () => {

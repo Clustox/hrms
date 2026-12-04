@@ -116,6 +116,7 @@ const filters = [
 	{ label: "All", value: "all" },
 	{ label: "Leave", value: "Leave" },
 	{ label: "Work from home", value: "Work from home" },
+	{ label: "Missed punch", value: "Missed punch" },
 ]
 
 // The rows for the active tab; the type filter applies on top of either.
@@ -131,6 +132,7 @@ const subtitle = computed(() => {
 	if (view.value === "decided") return plural("decided request")
 	if (filter.value === "Leave") return plural("leave request")
 	if (filter.value === "Work from home") return plural("work-from-home request")
+	if (filter.value === "Missed punch") return plural("missed-punch request")
 	return `${n} pending from your team`
 })
 

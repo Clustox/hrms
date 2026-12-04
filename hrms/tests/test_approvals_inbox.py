@@ -80,6 +80,28 @@ def _wfh(emp, frm, to, status="Pending"):
 	return d.name
 
 
+def _punch(emp, day, log_type="Check-in", time="09:00:00", status="Pending"):
+	d = frappe.get_doc(
+		{
+			"doctype": "Attendance Request",
+			"employee": emp,
+			"from_date": day,
+			"to_date": day,
+			"reason": "Missed Punch",
+			"status": status,
+			"explanation": "t",
+			"custom_is_punch_request": 1,
+			"custom_log_type": log_type,
+			"custom_punch_time": time,
+		}
+	)
+	d.flags.ignore_validate = True
+	d.flags.ignore_mandatory = True
+	d.flags.ignore_permissions = True
+	d.insert()
+	return d.name
+
+
 _NAMES = ("MgrInbox", "RepOne", "RepTwo", "OtherInbox")
 _EMAILS = ("mgr_inbox@example.com", "other_inbox@example.com")
 
@@ -126,6 +148,33 @@ class TestApprovalsInbox(FrappeTestCase):
 		self.assertIn(self.wfh, ids)
 		self.assertNotIn(self.foreign_leave, ids)
 		self.assertEqual(len(rows), 2, rows)
+
+	def test_punch_request_in_pending(self):
+		from hrms.api import get_pending_approvals
+
+		# A missed-punch request is an Attendance Request with custom_is_punch_request=1
+		# and reason "Missed Punch" (not "Work From Home"); it must still reach the inbox.
+		punch = _punch(self.r1, "2026-12-11", "Check-in", "09:00:00")
+		frappe.set_user(self.mgr_user)
+		rows = get_pending_approvals()
+		by_id = {r["id"]: r for r in rows}
+		self.assertIn(punch, by_id)
+		self.assertEqual(by_id[punch]["type"], "Missed punch")
+		self.assertEqual(by_id[punch]["doctype"], "Attendance Request")
+		self.assertIn("Check-in", by_id[punch]["detail"])
+		# leave + wfh (from setUp) + the punch request
+		self.assertEqual(len(rows), 3, rows)
+
+	def test_punch_request_in_decided(self):
+		from hrms.api import get_decided_approvals
+
+		punch = _punch(self.r1, "2026-12-15", "Check-out", "18:30:00", status="Approved")
+		frappe.set_user(self.mgr_user)
+		by_id = {r["id"]: r for r in get_decided_approvals()}
+		self.assertIn(punch, by_id)
+		self.assertEqual(by_id[punch]["type"], "Missed punch")
+		self.assertEqual(by_id[punch]["status"], "Approved")
+		self.assertIn("Check-out", by_id[punch]["detail"])
 
 	def test_non_manager_gets_empty(self):
 		from hrms.api import get_pending_approvals
