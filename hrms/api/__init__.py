@@ -1554,6 +1554,52 @@ def _approval_detail(frm, to, days=None) -> str:
 	return base
 
 
+def _punch_time_label(punch_time) -> str:
+	"""A '9:00 AM' label from a Time value ('HH:MM:SS', timedelta, or time);
+	'' when it can't be parsed."""
+	if not punch_time:
+		return ""
+	try:
+		from frappe.utils import get_time
+
+		return get_time(punch_time).strftime("%-I:%M %p")
+	except Exception:
+		return str(punch_time)
+
+
+# Attendance Requests the makeover approves: Work From Home and Missed Punch
+# (punch requests, custom_is_punch_request=1, carry reason "Missed Punch"). Other
+# reasons (e.g. On Duty) stay out of the makeover inbox as before.
+_ATTENDANCE_REQUEST_REASONS = ("Work From Home", "Missed Punch")
+_ATTENDANCE_REQUEST_FIELDS = [
+	"name",
+	"employee_name",
+	"from_date",
+	"to_date",
+	"custom_is_punch_request",
+	"custom_log_type",
+	"custom_punch_time",
+]
+
+
+def _attendance_request_row(w) -> dict:
+	"""The approvals-inbox {type, title, detail} for an Attendance Request. A punch
+	request reads as 'Missed punch' with its log type, day and punch time; anything
+	else is a Work-from-home request."""
+	if w.get("custom_is_punch_request"):
+		log = w.get("custom_log_type") or "Punch"
+		detail = f"{log} · {_approval_detail(w.from_date, w.from_date)}"
+		when = _punch_time_label(w.get("custom_punch_time"))
+		if when:
+			detail += f" · {when}"
+		return {"type": "Missed punch", "title": "Missed punch", "detail": detail}
+	return {
+		"type": "Work from home",
+		"title": "Work from home",
+		"detail": _approval_detail(w.from_date, w.to_date),
+	}
+
+
 def _pending_approval_rows(reports: list[str]) -> list[dict]:
 	rows = []
 	for l in frappe.get_all(
@@ -1574,18 +1620,21 @@ def _pending_approval_rows(reports: list[str]) -> list[dict]:
 		)
 	for w in frappe.get_all(
 		"Attendance Request",
-		filters={"employee": ["in", reports], "reason": "Work From Home", "status": "Pending", "docstatus": 0},
-		fields=["name", "employee_name", "from_date", "to_date"],
+		filters={
+			"employee": ["in", reports],
+			"reason": ["in", _ATTENDANCE_REQUEST_REASONS],
+			"status": "Pending",
+			"docstatus": 0,
+		},
+		fields=_ATTENDANCE_REQUEST_FIELDS,
 	):
 		rows.append(
 			{
 				"id": w.name,
 				"doctype": "Attendance Request",
-				"type": "Work from home",
 				"employee_name": w.employee_name,
-				"title": "Work from home",
-				"detail": _approval_detail(w.from_date, w.to_date),
 				"date": str(w.from_date),
+				**_attendance_request_row(w),
 			}
 		)
 	rows.sort(key=lambda r: r["date"])
@@ -1636,8 +1685,12 @@ def _decided_approval_rows(reports: list[str], limit: int) -> list[dict]:
 		)
 	for w in frappe.get_all(
 		"Attendance Request",
-		filters={"employee": ["in", reports], "reason": "Work From Home", "status": ["in", _DECIDED_STATUSES]},
-		fields=["name", "employee_name", "from_date", "to_date", "status", "modified"],
+		filters={
+			"employee": ["in", reports],
+			"reason": ["in", _ATTENDANCE_REQUEST_REASONS],
+			"status": ["in", _DECIDED_STATUSES],
+		},
+		fields=[*_ATTENDANCE_REQUEST_FIELDS, "status", "modified"],
 		order_by="modified desc",
 		limit=limit,
 	):
@@ -1645,13 +1698,11 @@ def _decided_approval_rows(reports: list[str], limit: int) -> list[dict]:
 			{
 				"id": w.name,
 				"doctype": "Attendance Request",
-				"type": "Work from home",
 				"employee_name": w.employee_name,
-				"title": "Work from home",
-				"detail": _approval_detail(w.from_date, w.to_date),
 				"date": str(w.from_date),
 				"status": w.status,
 				"decided_on": str(w.modified),
+				**_attendance_request_row(w),
 			}
 		)
 	# Each doctype is already newest-first; merge them and re-cap so the combined
