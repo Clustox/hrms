@@ -15,6 +15,7 @@ export const useSessionStore = defineStore("session", {
 		isManager: false,
 		booted: false,
 		bootFailed: false,
+		authExpired: false,
 	}),
 	getters: {
 		isValidEmployee: (s) => !!s.employee,
@@ -23,6 +24,7 @@ export const useSessionStore = defineStore("session", {
 		async boot() {
 			let info = {}
 			this.bootFailed = false
+			this.authExpired = false
 			try {
 				info = (await call("hrms.api.get_current_employee_info")) || {}
 			} catch (e) {
@@ -30,6 +32,10 @@ export const useSessionStore = defineStore("session", {
 				// bounce the user to the invalid-employee screen for a connection problem.
 				info = {}
 				this.bootFailed = true
+				// A 401/403 means the session is gone even though the user_id cookie let the
+				// guard through (the cookie outlives the server session). Flag it so the shell
+				// can send the user to sign in instead of showing empty cards.
+				if (e && (e.status === 401 || e.status === 403)) this.authExpired = true
 			}
 			this.user =
 				(typeof window !== "undefined" && window.frappe && window.frappe.boot && window.frappe.boot.user) ||
