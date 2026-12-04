@@ -33,6 +33,13 @@ const routes = [
 		meta: { title: "Account", bare: true },
 	},
 	{ path: "/login", name: "Login", component: () => import("@/views/Login.vue"), meta: { title: "Sign in", bare: true } },
+	// Legacy deep links from notification emails sent before the /requests/:doctype/:name
+	// route existed. Those links are already in inboxes, so keep them resolving to the right
+	// request instead of the "Coming soon" placeholder.
+	{
+		path: "/attendance-requests/:name",
+		redirect: (to) => ({ name: "RequestDetail", params: { doctype: "Attendance Request", name: to.params.name } }),
+	},
 	// Not-yet-built areas render a placeholder so the full nav works end-to-end.
 	{ path: "/:pathMatch(.*)*", name: "Placeholder", component: () => import("@/views/Placeholder.vue"), meta: { title: "Coming soon" } },
 ]
