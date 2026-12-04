@@ -21,12 +21,13 @@
 						<td class="py-2.5">{{ timeOf(r.in_time) }}</td>
 						<td class="py-2.5">{{ timeOf(r.out_time) }}</td>
 						<td class="py-2.5">
-							<div class="flex items-center gap-2">
+							<div v-if="r.in_time" class="flex items-center gap-2">
 								<span class="tnum">{{ fmtDuration((Number(r.working_hours) || 0) * 3600) }}</span>
 								<span class="h-1.5 w-16 rounded-full bg-muted overflow-hidden inline-block">
 									<span class="block h-full bg-accent" :style="{ width: bar(r) + '%' }" />
 								</span>
 							</div>
+							<span v-else class="text-ink-label">—</span>
 						</td>
 						<td class="py-2.5 pr-5"><Pill :tone="tone(r.status)">{{ r.status || "—" }}</Pill></td>
 					</tr>
@@ -56,7 +57,7 @@ const timeOf = (t) => {
 const niceDate = (s) => (s ? new Date(s + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "")
 const bar = (r) => Math.min(100, ((Number(r.working_hours) || 0) / 9) * 100)
 const tone = (s) =>
-	({ Present: "success", "On Leave": "info", "Work From Home": "success", "Missing Punch": "warn", "Checked In": "warn", Absent: "neutral" }[s] || "neutral")
+	({ Present: "success", "On Leave": "info", "Work From Home": "success", "Missing Punch": "warn", "Checked In": "warn", Holiday: "holiday", Absent: "danger" }[s] || "neutral")
 
 function exportCsv() {
 	const csv = timesheetCsv(props.rows)

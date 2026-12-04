@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model import get_permitted_fields
 from frappe.model.workflow import get_workflow_name
 from frappe.query_builder import Order
-from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, now_datetime, strip_html
+from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, now_datetime, strip_html, today
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
@@ -240,46 +240,139 @@ def _get_employee_attendance_timesheet(employee: str, from_date: str, to_date: s
 	# own status (set e.g. by the shift auto-attendance job) always wins.
 	leave_dates = _get_approved_leave_dates(employee, from_date, to_date)
 
+	# Public holidays (and weekly-offs) in the range, so a holiday shows a "Holiday"
+	# row instead of silently vanishing, and so a weekly-off day is never mislabelled
+	# "Absent".
+	holiday_map = _get_holiday_map(employee, from_date, to_date)
+
+	emp = frappe.db.get_value("Employee", employee, ["date_of_joining", "relieving_date"], as_dict=True) or {}
+	doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+	relieving = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+	today_date = getdate(today())
+
 	shift_names = {day["shift"] for day in checkin_by_date.values() if day.get("shift")}
 	grace_periods = _get_shift_grace_periods(shift_names)
 
-	dates = sorted(set(checkin_by_date) | set(status_by_date) | leave_dates)
-	days = [checkin_by_date.get(date_str, {}) for date_str in dates]
-	in_locations = get_checkin_location_labels(
-		[
-			{"employee": employee, "shift": d.get("shift"), "date": date_str, "latitude": d.get("in_latitude"), "longitude": d.get("in_longitude"), "device_id": d.get("in_device_id")}
-			for date_str, d in zip(dates, days)
-		]
+	# Walk EVERY calendar day in the range (not just days that already have a row), so a
+	# public holiday or a past working day with no logs gets an explicit row. Check-in
+	# location labels are only needed for the days that actually have a punch.
+	checkin_dates = [ds for ds in checkin_by_date if from_date <= ds <= to_date]
+	in_loc_map = dict(
+		zip(
+			checkin_dates,
+			get_checkin_location_labels(
+				[
+					{"employee": employee, "shift": checkin_by_date[ds].get("shift"), "date": ds, "latitude": checkin_by_date[ds].get("in_latitude"), "longitude": checkin_by_date[ds].get("in_longitude"), "device_id": checkin_by_date[ds].get("in_device_id")}
+					for ds in checkin_dates
+				]
+			),
+		)
 	)
-	out_locations = get_checkin_location_labels(
-		[
-			{"employee": employee, "shift": d.get("shift"), "date": date_str, "latitude": d.get("out_latitude"), "longitude": d.get("out_longitude"), "device_id": d.get("out_device_id")}
-			for date_str, d in zip(dates, days)
-		]
+	out_loc_map = dict(
+		zip(
+			checkin_dates,
+			get_checkin_location_labels(
+				[
+					{"employee": employee, "shift": checkin_by_date[ds].get("shift"), "date": ds, "latitude": checkin_by_date[ds].get("out_latitude"), "longitude": checkin_by_date[ds].get("out_longitude"), "device_id": checkin_by_date[ds].get("out_device_id")}
+					for ds in checkin_dates
+				]
+			),
+		)
 	)
 
 	rows = []
-	for date_str, day, in_location, out_location in zip(dates, days, in_locations, out_locations):
-		late_entry, early_exit = _late_early_flags(day, grace_periods.get(day.get("shift")))
-		status = status_by_date.get(date_str)
-		if not status and date_str in leave_dates:
-			status = "On Leave"
-		status = _missing_punch_status(day, status)
-		rows.append(
-			{
-				"attendance_date": date_str,
-				"in_time": day.get("in_time"),
-				"out_time": day.get("out_time"),
-				"working_hours": day.get("working_hours"),
-				"status": status,
-				"late_entry": late_entry,
-				"early_exit": early_exit,
-				"in_location": in_location,
-				"out_location": out_location,
-			}
-		)
+	day_date = getdate(from_date)
+	end_date = getdate(to_date)
+	while day_date <= end_date:
+		date_str = day_date.isoformat()
+		day = checkin_by_date.get(date_str)
+		if day:
+			late_entry, early_exit = _late_early_flags(day, grace_periods.get(day.get("shift")))
+			status = status_by_date.get(date_str)
+			if not status and date_str in leave_dates:
+				status = "On Leave"
+			status = _missing_punch_status(day, status)
+			rows.append(
+				{
+					"attendance_date": date_str,
+					"in_time": day.get("in_time"),
+					"out_time": day.get("out_time"),
+					"working_hours": day.get("working_hours"),
+					"status": status,
+					"late_entry": late_entry,
+					"early_exit": early_exit,
+					"in_location": in_loc_map.get(date_str),
+					"out_location": out_loc_map.get(date_str),
+				}
+			)
+		else:
+			in_employment = (doj is None or day_date >= doj) and (relieving is None or day_date <= relieving)
+			status = _no_log_day(
+				status_by_date.get(date_str),
+				date_str in leave_dates,
+				holiday_map.get(date_str),
+				day_date < today_date,
+				day_date == today_date,
+				in_employment,
+			)
+			if status is not None:
+				rows.append(
+					{
+						"attendance_date": date_str,
+						"in_time": None,
+						"out_time": None,
+						"working_hours": None,
+						"status": status,
+						"late_entry": False,
+						"early_exit": False,
+						"in_location": None,
+						"out_location": None,
+					}
+				)
+		day_date = add_days(day_date, 1)
 
 	return sorted(rows, key=lambda r: str(r["attendance_date"]), reverse=True)
+
+
+def _no_log_day(att_status, is_leave, holiday_weekly_off, is_past, is_today, in_employment):
+	"""Status for a day that has NO check-in. `holiday_weekly_off`: None = not a holiday,
+	True = weekly off (weekend), False = public holiday. Returns the status string, or None
+	to omit the day. Rules: weekends stay hidden; a public holiday shows "Holiday"; an
+	authoritative Attendance status wins; an approved leave shows "On Leave"; a past working
+	day with nothing to show is "Absent"; today (not over yet) and future days are omitted."""
+	if not in_employment:
+		return None
+	if holiday_weekly_off is True:
+		return None
+	if holiday_weekly_off is False and (is_past or is_today):
+		return "Holiday"
+	if att_status:
+		return att_status
+	if is_leave:
+		return "On Leave"
+	if is_past:
+		return "Absent"
+	return None
+
+
+def _get_holiday_map(employee: str, from_date: str, to_date: str) -> dict[str, bool]:
+	"""{date_iso: weekly_off(bool)} for the employee's holiday list within the range. A
+	public holiday (weekly_off=0) wins if a date carries both a weekly-off and a public entry."""
+	holiday_list = get_holiday_list_for_employee(employee, raise_exception=False)
+	if not holiday_list:
+		return {}
+	rows = frappe.get_all(
+		"Holiday",
+		filters={"parent": holiday_list, "holiday_date": ["between", [from_date, to_date]]},
+		fields=["holiday_date", "weekly_off"],
+	)
+	holiday_map: dict[str, bool] = {}
+	for r in rows:
+		iso = getdate(r.holiday_date).isoformat()
+		if holiday_map.get(iso) is False:
+			continue  # already a public holiday for this date -- keep it
+		holiday_map[iso] = bool(r.weekly_off)
+	return holiday_map
 
 
 def _missing_punch_status(day: dict, status: str | None) -> str | None:
