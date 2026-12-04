@@ -120,6 +120,7 @@ website_generators = ["Job Opening"]
 
 website_route_rules = [
 	{"from_route": "/hrms/<path:app_path>", "to_route": "hrms"},
+	{"from_route": "/hrms_next/<path:app_path>", "to_route": "hrms_next"},
 	{"from_route": "/hr/<path:app_path>", "to_route": "roster"},
 ]
 # Jinja

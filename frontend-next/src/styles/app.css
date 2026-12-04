@@ -1,0 +1,31 @@
+@import "./tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text-primary);
+	font-family: Inter, system-ui, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+	font-family: "Space Grotesk", sans-serif;
+	letter-spacing: -0.02em;
+}
+
+.tnum {
+	font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

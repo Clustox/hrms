@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model import get_permitted_fields
 from frappe.model.workflow import get_workflow_name
 from frappe.query_builder import Order
-from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, now_datetime, strip_html
+from frappe.utils import add_days, cint, date_diff, get_datetime, getdate, now_datetime, strip_html, today
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
@@ -240,46 +240,139 @@ def _get_employee_attendance_timesheet(employee: str, from_date: str, to_date: s
 	# own status (set e.g. by the shift auto-attendance job) always wins.
 	leave_dates = _get_approved_leave_dates(employee, from_date, to_date)
 
+	# Public holidays (and weekly-offs) in the range, so a holiday shows a "Holiday"
+	# row instead of silently vanishing, and so a weekly-off day is never mislabelled
+	# "Absent".
+	holiday_map = _get_holiday_map(employee, from_date, to_date)
+
+	emp = frappe.db.get_value("Employee", employee, ["date_of_joining", "relieving_date"], as_dict=True) or {}
+	doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+	relieving = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+	today_date = getdate(today())
+
 	shift_names = {day["shift"] for day in checkin_by_date.values() if day.get("shift")}
 	grace_periods = _get_shift_grace_periods(shift_names)
 
-	dates = sorted(set(checkin_by_date) | set(status_by_date) | leave_dates)
-	days = [checkin_by_date.get(date_str, {}) for date_str in dates]
-	in_locations = get_checkin_location_labels(
-		[
-			{"employee": employee, "shift": d.get("shift"), "date": date_str, "latitude": d.get("in_latitude"), "longitude": d.get("in_longitude"), "device_id": d.get("in_device_id")}
-			for date_str, d in zip(dates, days)
-		]
+	# Walk EVERY calendar day in the range (not just days that already have a row), so a
+	# public holiday or a past working day with no logs gets an explicit row. Check-in
+	# location labels are only needed for the days that actually have a punch.
+	checkin_dates = [ds for ds in checkin_by_date if from_date <= ds <= to_date]
+	in_loc_map = dict(
+		zip(
+			checkin_dates,
+			get_checkin_location_labels(
+				[
+					{"employee": employee, "shift": checkin_by_date[ds].get("shift"), "date": ds, "latitude": checkin_by_date[ds].get("in_latitude"), "longitude": checkin_by_date[ds].get("in_longitude"), "device_id": checkin_by_date[ds].get("in_device_id")}
+					for ds in checkin_dates
+				]
+			),
+		)
 	)
-	out_locations = get_checkin_location_labels(
-		[
-			{"employee": employee, "shift": d.get("shift"), "date": date_str, "latitude": d.get("out_latitude"), "longitude": d.get("out_longitude"), "device_id": d.get("out_device_id")}
-			for date_str, d in zip(dates, days)
-		]
+	out_loc_map = dict(
+		zip(
+			checkin_dates,
+			get_checkin_location_labels(
+				[
+					{"employee": employee, "shift": checkin_by_date[ds].get("shift"), "date": ds, "latitude": checkin_by_date[ds].get("out_latitude"), "longitude": checkin_by_date[ds].get("out_longitude"), "device_id": checkin_by_date[ds].get("out_device_id")}
+					for ds in checkin_dates
+				]
+			),
+		)
 	)
 
 	rows = []
-	for date_str, day, in_location, out_location in zip(dates, days, in_locations, out_locations):
-		late_entry, early_exit = _late_early_flags(day, grace_periods.get(day.get("shift")))
-		status = status_by_date.get(date_str)
-		if not status and date_str in leave_dates:
-			status = "On Leave"
-		status = _missing_punch_status(day, status)
-		rows.append(
-			{
-				"attendance_date": date_str,
-				"in_time": day.get("in_time"),
-				"out_time": day.get("out_time"),
-				"working_hours": day.get("working_hours"),
-				"status": status,
-				"late_entry": late_entry,
-				"early_exit": early_exit,
-				"in_location": in_location,
-				"out_location": out_location,
-			}
-		)
+	day_date = getdate(from_date)
+	end_date = getdate(to_date)
+	while day_date <= end_date:
+		date_str = day_date.isoformat()
+		day = checkin_by_date.get(date_str)
+		if day:
+			late_entry, early_exit = _late_early_flags(day, grace_periods.get(day.get("shift")))
+			status = status_by_date.get(date_str)
+			if not status and date_str in leave_dates:
+				status = "On Leave"
+			status = _missing_punch_status(day, status)
+			rows.append(
+				{
+					"attendance_date": date_str,
+					"in_time": day.get("in_time"),
+					"out_time": day.get("out_time"),
+					"working_hours": day.get("working_hours"),
+					"status": status,
+					"late_entry": late_entry,
+					"early_exit": early_exit,
+					"in_location": in_loc_map.get(date_str),
+					"out_location": out_loc_map.get(date_str),
+				}
+			)
+		else:
+			in_employment = (doj is None or day_date >= doj) and (relieving is None or day_date <= relieving)
+			status = _no_log_day(
+				status_by_date.get(date_str),
+				date_str in leave_dates,
+				holiday_map.get(date_str),
+				day_date < today_date,
+				day_date == today_date,
+				in_employment,
+			)
+			if status is not None:
+				rows.append(
+					{
+						"attendance_date": date_str,
+						"in_time": None,
+						"out_time": None,
+						"working_hours": None,
+						"status": status,
+						"late_entry": False,
+						"early_exit": False,
+						"in_location": None,
+						"out_location": None,
+					}
+				)
+		day_date = add_days(day_date, 1)
 
 	return sorted(rows, key=lambda r: str(r["attendance_date"]), reverse=True)
+
+
+def _no_log_day(att_status, is_leave, holiday_weekly_off, is_past, is_today, in_employment):
+	"""Status for a day that has NO check-in. `holiday_weekly_off`: None = not a holiday,
+	True = weekly off (weekend), False = public holiday. Returns the status string, or None
+	to omit the day. Rules: weekends stay hidden; a public holiday shows "Holiday"; an
+	authoritative Attendance status wins; an approved leave shows "On Leave"; a past working
+	day with nothing to show is "Absent"; today (not over yet) and future days are omitted."""
+	if not in_employment:
+		return None
+	if holiday_weekly_off is True:
+		return None
+	if holiday_weekly_off is False and (is_past or is_today):
+		return "Holiday"
+	if att_status:
+		return att_status
+	if is_leave:
+		return "On Leave"
+	if is_past:
+		return "Absent"
+	return None
+
+
+def _get_holiday_map(employee: str, from_date: str, to_date: str) -> dict[str, bool]:
+	"""{date_iso: weekly_off(bool)} for the employee's holiday list within the range. A
+	public holiday (weekly_off=0) wins if a date carries both a weekly-off and a public entry."""
+	holiday_list = get_holiday_list_for_employee(employee, raise_exception=False)
+	if not holiday_list:
+		return {}
+	rows = frappe.get_all(
+		"Holiday",
+		filters={"parent": holiday_list, "holiday_date": ["between", [from_date, to_date]]},
+		fields=["holiday_date", "weekly_off"],
+	)
+	holiday_map: dict[str, bool] = {}
+	for r in rows:
+		iso = getdate(r.holiday_date).isoformat()
+		if holiday_map.get(iso) is False:
+			continue  # already a public holiday for this date -- keep it
+		holiday_map[iso] = bool(r.weekly_off)
+	return holiday_map
 
 
 def _missing_punch_status(day: dict, status: str | None) -> str | None:
@@ -1436,3 +1529,345 @@ def get_team_leaves_for_export(month: str) -> list[dict]:
 	as rows for the Leaves-page CSV export. Runs under the caller's permissions."""
 	emp = _session_employee()
 	return _team_approved_leaves(emp, month) if emp else []
+
+
+# ---------------------------------------------------------------------------
+# Unified approvals inbox (People makeover) — Leave + WFH for a manager's
+# direct reports. Extensible to expense/punch later. See also bulk_wfh_decision.
+# ---------------------------------------------------------------------------
+
+
+def _is_hr() -> bool:
+	return bool({"HR Manager", "HR User"} & set(frappe.get_roles()))
+
+
+def _approval_detail(frm, to, days=None) -> str:
+	from frappe.utils import formatdate
+
+	if str(frm) == str(to):
+		base = formatdate(frm, "d MMM")
+	else:
+		base = f"{formatdate(frm, 'd MMM')} – {formatdate(to, 'd MMM')}"
+	if days:
+		n = float(days)
+		base += f" · {n:g} day" + ("s" if n != 1 else "")
+	return base
+
+
+def _punch_time_label(punch_time) -> str:
+	"""A '9:00 AM' label from a Time value ('HH:MM:SS', timedelta, or time);
+	'' when it can't be parsed."""
+	if not punch_time:
+		return ""
+	try:
+		from frappe.utils import get_time
+
+		return get_time(punch_time).strftime("%-I:%M %p")
+	except Exception:
+		return str(punch_time)
+
+
+# Attendance Requests the makeover approves: Work From Home and Missed Punch
+# (punch requests, custom_is_punch_request=1, carry reason "Missed Punch"). Other
+# reasons (e.g. On Duty) stay out of the makeover inbox as before.
+_ATTENDANCE_REQUEST_REASONS = ("Work From Home", "Missed Punch")
+_ATTENDANCE_REQUEST_FIELDS = [
+	"name",
+	"employee_name",
+	"from_date",
+	"to_date",
+	"custom_is_punch_request",
+	"custom_log_type",
+	"custom_punch_time",
+]
+
+
+def _attendance_request_row(w) -> dict:
+	"""The approvals-inbox {type, title, detail} for an Attendance Request. A punch
+	request reads as 'Missed punch' with its log type, day and punch time; anything
+	else is a Work-from-home request."""
+	if w.get("custom_is_punch_request"):
+		log = w.get("custom_log_type") or "Punch"
+		detail = f"{log} · {_approval_detail(w.from_date, w.from_date)}"
+		when = _punch_time_label(w.get("custom_punch_time"))
+		if when:
+			detail += f" · {when}"
+		return {"type": "Missed punch", "title": "Missed punch", "detail": detail}
+	return {
+		"type": "Work from home",
+		"title": "Work from home",
+		"detail": _approval_detail(w.from_date, w.to_date),
+	}
+
+
+def _pending_approval_rows(reports: list[str]) -> list[dict]:
+	rows = []
+	for l in frappe.get_all(
+		"Leave Application",
+		filters={"employee": ["in", reports], "status": "Pending", "docstatus": 0},
+		fields=["name", "employee_name", "leave_type", "from_date", "to_date", "total_leave_days"],
+	):
+		rows.append(
+			{
+				"id": l.name,
+				"doctype": "Leave Application",
+				"type": "Leave",
+				"employee_name": l.employee_name,
+				"title": l.leave_type,
+				"detail": _approval_detail(l.from_date, l.to_date, l.total_leave_days),
+				"date": str(l.from_date),
+			}
+		)
+	for w in frappe.get_all(
+		"Attendance Request",
+		filters={
+			"employee": ["in", reports],
+			"reason": ["in", _ATTENDANCE_REQUEST_REASONS],
+			"status": "Pending",
+			"docstatus": 0,
+		},
+		fields=_ATTENDANCE_REQUEST_FIELDS,
+	):
+		rows.append(
+			{
+				"id": w.name,
+				"doctype": "Attendance Request",
+				"employee_name": w.employee_name,
+				"date": str(w.from_date),
+				**_attendance_request_row(w),
+			}
+		)
+	rows.sort(key=lambda r: r["date"])
+	return rows
+
+
+@frappe.whitelist()
+def get_pending_approvals() -> list[dict]:
+	"""Pending Leave + WFH requests of the caller's DIRECT reports, as inbox rows.
+	Returns [] for a non-manager. Each row: {id, doctype, type, employee_name,
+	title, detail, date}."""
+	emp = _session_employee()
+	if not emp:
+		return []
+	reports = _direct_reports(emp)
+	if not reports:
+		return []
+	return _pending_approval_rows(reports)
+
+
+_DECIDED_STATUSES = ("Approved", "Rejected")
+
+
+def _decided_approval_rows(reports: list[str], limit: int) -> list[dict]:
+	"""Approved/Rejected Leave + WFH requests of `reports`, newest-decided first,
+	capped at `limit`. Mirrors _pending_approval_rows but carries `status` and
+	`decided_on` (the last-modified time, which is when the decision landed)."""
+	rows = []
+	for l in frappe.get_all(
+		"Leave Application",
+		filters={"employee": ["in", reports], "status": ["in", _DECIDED_STATUSES]},
+		fields=["name", "employee_name", "leave_type", "from_date", "to_date", "total_leave_days", "status", "modified"],
+		order_by="modified desc",
+		limit=limit,
+	):
+		rows.append(
+			{
+				"id": l.name,
+				"doctype": "Leave Application",
+				"type": "Leave",
+				"employee_name": l.employee_name,
+				"title": l.leave_type,
+				"detail": _approval_detail(l.from_date, l.to_date, l.total_leave_days),
+				"date": str(l.from_date),
+				"status": l.status,
+				"decided_on": str(l.modified),
+			}
+		)
+	for w in frappe.get_all(
+		"Attendance Request",
+		filters={
+			"employee": ["in", reports],
+			"reason": ["in", _ATTENDANCE_REQUEST_REASONS],
+			"status": ["in", _DECIDED_STATUSES],
+		},
+		fields=[*_ATTENDANCE_REQUEST_FIELDS, "status", "modified"],
+		order_by="modified desc",
+		limit=limit,
+	):
+		rows.append(
+			{
+				"id": w.name,
+				"doctype": "Attendance Request",
+				"employee_name": w.employee_name,
+				"date": str(w.from_date),
+				"status": w.status,
+				"decided_on": str(w.modified),
+				**_attendance_request_row(w),
+			}
+		)
+	# Each doctype is already newest-first; merge them and re-cap so the combined
+	# list is a true "most recent `limit` decisions" across both types.
+	rows.sort(key=lambda r: r["decided_on"], reverse=True)
+	return rows[:limit]
+
+
+@frappe.whitelist()
+def get_decided_approvals(limit: int = 50) -> list[dict]:
+	"""Already-decided (Approved/Rejected) Leave + WFH requests of the caller's
+	DIRECT reports, newest-decided first — the manager's approvals history.
+	Returns [] for a non-manager. Each row is a pending-inbox row plus `status`
+	and `decided_on`. `limit` is clamped to 1..200 (default 50)."""
+	emp = _session_employee()
+	if not emp:
+		return []
+	reports = _direct_reports(emp)
+	if not reports:
+		return []
+	try:
+		limit = max(1, min(int(limit), 200))
+	except (TypeError, ValueError):
+		limit = 50
+	return _decided_approval_rows(reports, limit)
+
+
+def _decide_leave(name: str, decision: str):
+	doc = frappe.get_doc("Leave Application", name)
+	if doc.status != "Pending":
+		frappe.throw(_("This request has already been decided."))
+	doc.flags.ignore_permissions = True
+	if decision == "Approved":
+		doc.status = "Approved"
+		doc.save()
+		doc.submit()
+	else:
+		doc.db_set("status", "Rejected")
+
+
+@frappe.whitelist()
+def bulk_decision(items: str, decision: str) -> dict:
+	"""Approve or reject several inbox items at once. `items` is JSON
+	[{"doctype", "name"}]; `decision` is "approve"/"reject". Each item is decided
+	independently (per-item commit/rollback) and the caller must be the request
+	owner's direct manager or HR. Returns {"done": [...], "failed": [{name, error}]}."""
+	item_list = frappe.parse_json(items) if isinstance(items, str) else items
+	if not isinstance(item_list, (list, tuple)):
+		frappe.throw(_("Invalid request list"))
+	normalized = {"approve": "Approved", "reject": "Rejected"}.get(decision, decision)
+	if normalized not in ("Approved", "Rejected"):
+		frappe.throw(_("Invalid decision: {0}").format(decision))
+
+	emp = _session_employee()
+	reports = set(_direct_reports(emp)) if emp else set()
+	hr = _is_hr()
+
+	done, failed = [], []
+	for it in item_list:
+		name = (it or {}).get("name")
+		dt = (it or {}).get("doctype")
+		try:
+			owner = frappe.db.get_value(dt, name, "employee") if dt and name else None
+			if owner not in reports and not hr:
+				frappe.throw(_("You are not an approver for this request."), frappe.PermissionError)
+			if dt == "Leave Application":
+				_decide_leave(name, normalized)
+			elif dt == "Attendance Request":
+				from hrms.hr.doctype.attendance_request.attendance_request import set_wfh_decision
+
+				set_wfh_decision(name, normalized)
+			else:
+				frappe.throw(_("Unsupported request type: {0}").format(dt))
+			frappe.db.commit()  # keep each decision independent of later failures
+			done.append(name)
+		except Exception as e:
+			frappe.db.rollback()
+			failed.append({"name": name, "error": _humanize_decision_error(e)})
+	return {"done": done, "failed": failed}
+
+
+def _humanize_decision_error(exc) -> str:
+	"""Turn a raw decision failure into one plain sentence the manager can act on.
+
+	The worst offender: approving a WFH for a day the employee is already On Leave
+	fails deep in core Attendance Request validation, which raises via
+	msgprint(as_table=True) — so str(exc) is an unreadable row-list repr like
+	``[['Date','Reason','Action'],['02 Dec 2026','On Leave','Skip']]``. Map the
+	known reasons to real sentences; strip HTML; fall back to a safe generic for
+	anything else structured."""
+	import re
+
+	raw = str(getattr(exc, "message", None) or exc or "").strip()
+	if "On Leave" in raw:
+		return _("The employee is already on approved leave that day, so this can't be approved.")
+	if "Holiday" in raw:
+		return _("That day is a holiday, so there's no attendance to record.")
+	if "status unchanged" in raw:
+		return _("Attendance is already recorded for that day.")
+	# Strip any HTML a Frappe message may carry, then collapse whitespace.
+	text = re.sub(r"<[^>]+>", " ", raw)
+	text = re.sub(r"\s+", " ", text).strip()
+	# A leftover structured repr (list/dict/table) is noise — show a safe generic.
+	if not text or text[0] in "[{" or text[:2] == "[[":
+		return _("This request can't be approved for the selected day(s).")
+	return text
+
+
+# ---------------------------------------------------------------------------
+# Employee self-service profile edits (approved employees)
+# ---------------------------------------------------------------------------
+
+# Fields an approved employee may edit on their OWN Employee record via the
+# self-service Profile page. Deliberately narrow and self-service-safe:
+# contact + emergency details, a short personal set, and the Education /
+# External Work History child tables. NEVER bank, salary, CNIC, DOB, status,
+# department or anything HR owns. Several of these sit at Employee permlevel 1
+# (ESS has read-only), so the save authorizes the caller as the record's own
+# owner and then writes with ignore_permissions -- the same controlled-bypass
+# pattern as hrms.onboarding.save_onboarding_fields, minus the onboarding-
+# status gate (this is for employees PAST onboarding).
+SELF_EDITABLE_PROFILE_FIELDS = {
+	"cell_number",
+	"personal_email",
+	"current_address",
+	"permanent_address",
+	"person_to_be_contacted",
+	"emergency_phone_number",
+	"relation",
+	"marital_status",
+	"bio",
+	"education",
+	"external_work_history",
+}
+
+
+@frappe.whitelist()
+def save_profile_fields(values: dict | str) -> dict:
+	"""Owner-only self-service save of a restricted field set on the CALLER'S
+	OWN Employee record, regardless of onboarding status.
+
+	The employee is resolved from the session (never an arbitrary name), so a
+	caller can only ever write their own record. The writable set is enforced
+	here; the save runs ignore_permissions to clear the permlevel-1 field
+	restrictions ESS logins hit (see setup/permissions/apply_self_service.py).
+	Must never be widened into a generic set-any-field endpoint.
+	"""
+	import json
+
+	if isinstance(values, str):
+		values = json.loads(values)
+	if not isinstance(values, dict) or not values:
+		frappe.throw(_("Nothing to save."))
+
+	employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
+	if not employee:
+		frappe.throw(_("No employee record is linked to your account."), frappe.PermissionError)
+
+	invalid = set(values.keys()) - SELF_EDITABLE_PROFILE_FIELDS
+	if invalid:
+		frappe.throw(_("These fields can't be edited here: {0}").format(", ".join(sorted(invalid))))
+
+	emp = frappe.get_doc("Employee", employee)
+	for fieldname, value in values.items():
+		emp.set(fieldname, value)
+	emp.save(ignore_permissions=True)
+	frappe.db.commit()
+	return {"ok": True, "employee": employee}

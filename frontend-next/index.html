@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="apple-touch-icon" href="/favicon.svg" />
+		<title>Clustox People</title>
+		<script>
+			// Cutover cleanup: the previous /hrms app was a Workbox PWA with a service
+			// worker at this scope. This app has none, so unregister any leftover worker
+			// and purge its caches to guarantee a fresh load. No-op once clean and where
+			// no service worker was ever registered (e.g. /hrms_next on dev).
+			if ("serviceWorker" in navigator) {
+				navigator.serviceWorker
+					.getRegistrations()
+					.then(function (regs) {
+						var had = false
+						regs.forEach(function (r) {
+							had = true
+							r.unregister()
+						})
+						if (had && window.caches) {
+							caches.keys().then(function (keys) {
+								keys.forEach(function (k) {
+									caches.delete(k)
+								})
+							})
+						}
+					})
+					.catch(function () {})
+			}
+		</script>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+		/>
+	</head>
+	<body>
+		<div id="app"></div>
+		<div id="overlays"></div>
+		<script>
+			window.csrf_token = "{{ csrf_token }}"
+			window.site_name = "{{ site_name }}"
+			if (!window.frappe) window.frappe = {}
+			try {
+				frappe.boot = {{ boot }}
+			} catch (e) {
+				frappe.boot = {}
+			}
+		</script>
+		<script type="module" src="/src/main.js"></script>
+	</body>
+</html>
