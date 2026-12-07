@@ -46,6 +46,27 @@ HEADINGS = {
 		"academic projects",
 		"technical projects",
 		"project highlights",
+		"project experience",
+		"project work",
+		"open source",
+		"open source contributions",
+		"hobbies",
+		"hobbies and interests",
+		"declaration",
+		"training",
+		"trainings",
+		"workshops",
+		"volunteering",
+		"volunteer experience",
+		"extracurricular activities",
+		"strengths",
+		"memberships",
+		"certification",
+		"licenses",
+		"licenses and certifications",
+		"honors",
+		"honors and awards",
+		"accomplishments",
 		"certifications",
 		"professional certifications",
 		"certificates",
@@ -67,6 +88,7 @@ HEADINGS = {
 		"contact",
 	),
 }
+PROJECT_HEADING = re.compile(r"^(?:[a-z]+ ){0,3}projects?$")
 HEADING_LOOKUP = {name: section for section, names in HEADINGS.items() for name in names}
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # PDF text often puts a space around the @ ("name @gmail.com"); accept it and close it up
@@ -81,6 +103,10 @@ def heading_of(line: str) -> str | None:
 	key = " ".join(re.sub(r"[^a-z ]", "", line.lower()).split())
 	if 0 < len(line) <= 40 and key in HEADING_LOOKUP:
 		return HEADING_LOOKUP[key]
+	# "Major Projects", "Freelance Projects", "Selected Project": a short line that ends in project(s).
+	# "Project Manager" does not end that way, so a job title is not taken for a heading.
+	if 0 < len(line) <= 40 and PROJECT_HEADING.match(key):
+		return "other"
 	return None
 
 

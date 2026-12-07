@@ -121,6 +121,26 @@ Claims Processing Platform - automated policy search.
 		profile = parse_resume(text)
 		self.assertEqual(profile["education"], "BS Software Engineering | Central Institute | 2015-2019")
 
+	def test_any_projects_heading_stays_out_of_education(self):
+		for heading in ("SELECTED PROJECT", "Personal Projects", "Major Projects:", "Freelance Projects", "Project Experience", "Open Source Projects", "HOBBIES"):
+			with self.subTest(heading=heading):
+				text = f"ETHAN BROOKS
+EDUCATION
+BS Software Engineering | 2015-2019
+{heading}
+Built a claims platform.
+"
+				self.assertEqual(parse_resume(text)["education"], "BS Software Engineering | 2015-2019")
+
+	def test_a_project_job_title_is_not_a_heading(self):
+		text = "ETHAN BROOKS
+EDUCATION
+BS Software Engineering | 2015-2019
+Project Manager
+Led a team.
+"
+		self.assertIn("Project Manager", parse_resume(text)["education"])
+
 	def test_html_is_escaped(self):
 		import frappe
 
