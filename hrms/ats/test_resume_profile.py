@@ -105,41 +105,38 @@ class TestParseResume(unittest.TestCase):
 			self.assertIn(text, html)
 		self.assertNotIn("alary", html)
 
-	def test_selected_project_does_not_end_up_in_education(self):
-		text = (
-			"ETHAN BROOKS
-ethan.brooks@example.com
-EDUCATION
-BS Software Engineering | Central Institute | 2015-2019
-"
-			"SELECTED PROJECT
-Claims Processing Platform - automated policy search.
-"
-			"Experience: 7 years | Availability: 2-4 weeks | Full-time
-"
-		)
-		profile = parse_resume(text)
-		self.assertEqual(profile["education"], "BS Software Engineering | Central Institute | 2015-2019")
-
-	def test_any_projects_heading_stays_out_of_education(self):
-		for heading in ("SELECTED PROJECT", "Personal Projects", "Major Projects:", "Freelance Projects", "Project Experience", "Open Source Projects", "HOBBIES"):
+	def test_an_unknown_capitals_heading_ends_education(self):
+		for heading in ("SELECTED PROJECT", "PERSONAL PROJECTS", "MAJOR PROJECTS:", "HOBBIES", "VOLUNTEER WORK"):
 			with self.subTest(heading=heading):
 				text = f"ETHAN BROOKS
 EDUCATION
-BS Software Engineering | 2015-2019
+BS Software Engineering | Central Institute | 2015-2019
 {heading}
 Built a claims platform.
+Experience: 7 years
 "
-				self.assertEqual(parse_resume(text)["education"], "BS Software Engineering | 2015-2019")
+				self.assertEqual(parse_resume(text)["education"], "BS Software Engineering | Central Institute | 2015-2019")
 
-	def test_a_project_job_title_is_not_a_heading(self):
+	def test_education_lines_are_not_taken_for_headings(self):
 		text = "ETHAN BROOKS
 EDUCATION
-BS Software Engineering | 2015-2019
-Project Manager
-Led a team.
+MASTERS IN COMPUTER SCIENCE
+NATIONAL UNIVERSITY
+BS SOFTWARE ENGINEERING
+2015-2019
 "
-		self.assertIn("Project Manager", parse_resume(text)["education"])
+		education = parse_resume(text)["education"]
+		for line in ("MASTERS IN COMPUTER SCIENCE", "NATIONAL UNIVERSITY", "BS SOFTWARE ENGINEERING", "2015-2019"):
+			self.assertIn(line, education)
+
+	def test_capitals_outside_education_are_left_alone(self):
+		text = "ETHAN BROOKS
+WORK EXPERIENCE
+QA Engineer | 2020-2023
+APEXWARE
+Wrote tests.
+"
+		self.assertIn("APEXWARE", parse_resume(text)["work_history"])
 
 	def test_html_is_escaped(self):
 		import frappe

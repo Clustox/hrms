@@ -38,35 +38,6 @@ HEADINGS = {
 		"professional summary",
 		"objective",
 		"projects",
-		"project",
-		"selected project",
-		"selected projects",
-		"key projects",
-		"personal projects",
-		"academic projects",
-		"technical projects",
-		"project highlights",
-		"project experience",
-		"project work",
-		"open source",
-		"open source contributions",
-		"hobbies",
-		"hobbies and interests",
-		"declaration",
-		"training",
-		"trainings",
-		"workshops",
-		"volunteering",
-		"volunteer experience",
-		"extracurricular activities",
-		"strengths",
-		"memberships",
-		"certification",
-		"licenses",
-		"licenses and certifications",
-		"honors",
-		"honors and awards",
-		"accomplishments",
 		"certifications",
 		"professional certifications",
 		"certificates",
@@ -88,7 +59,6 @@ HEADINGS = {
 		"contact",
 	),
 }
-PROJECT_HEADING = re.compile(r"^(?:[a-z]+ ){0,3}projects?$")
 HEADING_LOOKUP = {name: section for section, names in HEADINGS.items() for name in names}
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # PDF text often puts a space around the @ ("name @gmail.com"); accept it and close it up
@@ -103,11 +73,24 @@ def heading_of(line: str) -> str | None:
 	key = " ".join(re.sub(r"[^a-z ]", "", line.lower()).split())
 	if 0 < len(line) <= 40 and key in HEADING_LOOKUP:
 		return HEADING_LOOKUP[key]
-	# "Major Projects", "Freelance Projects", "Selected Project": a short line that ends in project(s).
-	# "Project Manager" does not end that way, so a job title is not taken for a heading.
-	if 0 < len(line) <= 40 and PROJECT_HEADING.match(key):
-		return "other"
 	return None
+
+
+EDUCATION_WORDS = re.compile(
+	r"\b(bs|bsc|ba|be|bba|bca|ms|msc|ma|mba|mca|mphil|phd|bachelor|bachelors|master|masters|diploma|degree|matric|intermediate|"
+	r"fsc|hssc|ssc|university|college|institute|school|academy)\b",
+	re.IGNORECASE,
+)
+
+
+def starts_new_section(line: str) -> bool:
+	"""A short line in capitals on its own ("SELECTED PROJECT", "HOBBIES") that is not a degree or a school."""
+	text = line.strip().rstrip(":").strip()
+	if not 3 <= len(text) <= 40 or len(text.split()) > 4:
+		return False
+	if not text.isupper() or any(char in text for char in "|,.;()@/") or any(char.isdigit() for char in text):
+		return False
+	return not EDUCATION_WORDS.search(text)
 
 
 def split_sections(lines: list[str]) -> tuple[list[str], dict[str, list[str]]]:
@@ -117,6 +100,9 @@ def split_sections(lines: list[str]) -> tuple[list[str], dict[str, list[str]]]:
 	current = None
 	for line in lines:
 		section = heading_of(line)
+		# a heading we do not know (SELECTED PROJECT) must not run on into Education
+		if not section and current == "education" and starts_new_section(line):
+			section = "other"
 		if section:
 			current = section
 			sections.setdefault(current, [])
