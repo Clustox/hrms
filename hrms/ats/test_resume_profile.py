@@ -105,6 +105,133 @@ class TestParseResume(unittest.TestCase):
 			self.assertIn(text, html)
 		self.assertNotIn("alary", html)
 
+	def test_a_cv_with_a_selected_project_section(self):
+		text = (
+			"ETHAN BROOKS\nSENIOR QA AUTOMATION ENGINEER\nIslamabad, Pakistan | ethan.brooks@example.com | +92 300 000 0602\n"
+			"PROFESSIONAL SUMMARY\nSenior QA Automation Engineer with 7 years of experience.\n"
+			"TECHNICAL SKILLS\nSelenium WebDriver • Java / TestNG • REST Assured • Postman • Jenkins • Git\n"
+			"PROFESSIONAL EXPERIENCE\nSenior QA Automation Engineer | ApexWare (Fictional) | 2022–Present\n■ Designed a framework.\n"
+			"■\nIntegrated suites into Jenkins.\n"
+			"EDUCATION\nBS Software Engineering | Central Institute (Fictional) | 2015–2019\n"
+			"SELECTED PROJECT\nClaims Processing Platform — Automated policy search.\n"
+			"Experience: 7 years | Availability: 2–4 weeks | Full-time\nSAMPLE CV — ALL CANDIDATE DETAILS ARE FICTIONAL\n"
+		)
+		profile = parse_resume(text)
+		self.assertEqual(profile["education"], "BS Software Engineering | Central Institute (Fictional) | 2015–2019")
+		self.assertEqual(profile["skills"], "Selenium WebDriver, Java / TestNG, REST Assured, Postman, Jenkins, Git")
+		self.assertEqual((profile["current_title"], profile["current_employer"]), ("Senior QA Automation Engineer", "ApexWare (Fictional)"))
+
+	def test_an_unknown_heading_ends_education_whatever_its_style(self):
+		edu = "BS Software Engineering | Central Institute | 2015-2019"
+		underneath = "Built a claims platform, with search and reports."
+		for heading in (
+			"SELECTED PROJECT", "PERSONAL PROJECTS", "VOLUNTEER WORK", "HOBBIES",
+			"Selected Project", "Personal Projects", "Volunteer Work", "Open Source Contributions",
+			"Declaration:", "2. Declaration", "# Hobbies", "--- EXTRACURRICULAR ACTIVITIES ---", "hobbies",
+		):
+			with self.subTest(heading=heading):
+				text = f"ETHAN BROOKS\nEDUCATION\n{edu}\n{heading}\n{underneath}\n"
+				self.assertEqual(parse_resume(text)["education"], edu)
+
+	def test_education_lines_are_not_taken_for_headings(self):
+		layouts = {
+			"degree on three lines": ["Bachelor of Science in Computer Science", "University of Punjab", "2015 – 2019", "CGPA: 3.5"],
+			"capitals": ["MASTERS IN COMPUTER SCIENCE", "NATIONAL UNIVERSITY", "BS SOFTWARE ENGINEERING", "2015-2019"],
+			"subject above school": ["Computer Science", "Example University | 2017-2021"],
+			"subject above years": ["Software Engineering", "2015–2019"],
+			"degree, subject, acronym": ["Master of Science", "Software Engineering", "FAST", "2020"],
+			"acronym school": ["BS Software Engineering", "NUST", "2015–2019"],
+			"honours": ["BS Computer Science | Example University | 2017-2021", "First Class Honours", "Deans List"],
+			"capitals subject": ["MASTERS", "COMPUTER SCIENCE", "UET LAHORE", "2018"],
+			"numbered": ["1. BS Computer Science, Example University, 2017-2021", "2. Intermediate, Example College, 2015"],
+			"bulleted": ["• BS Computer Science — Example University (2017–2021)", "• Intermediate — Example College (2015)"],
+		}
+		for name, lines in layouts.items():
+			with self.subTest(layout=name):
+				text = "ETHAN BROOKS\nEDUCATION\n" + "\n".join(lines) + "\nSELECTED PROJECT\nBuilt a claims platform, with search.\n"
+				education = parse_resume(text)["education"]
+				self.assertNotIn("claims platform", education)
+				for line in lines:
+					self.assertIn(line.strip("• "), education)
+
+	def test_headings_written_in_other_styles_are_found(self):
+		for heading in ("Education & Training", "I. EDUCATION", "II. Education", "1) Education", "Academic Qualifications", "EDUCATION:", "# Education"):
+			with self.subTest(heading=heading):
+				self.assertIn("BS Software", parse_resume(f"A B\n{heading}\nBS Software Engineering | X | 2015\n").get("education", ""))
+		for heading in ("Skills & Tools", "Technical Proficiency", "Technologies", "Areas of Expertise", "3. TECHNICAL SKILLS"):
+			with self.subTest(heading=heading):
+				self.assertIn("Selenium", parse_resume(f"A B\n{heading}\nSelenium, Java\n").get("skills", ""))
+
+	def test_skills_in_many_list_styles(self):
+		styles = {
+			"squares": "Selenium ■ Java ■ Postman ■ Git", "small squares": "Selenium ▪ Java ▪ Postman ▪ Git",
+			"ticks": "✓ Selenium\n✓ Java\n✓ Postman\n✓ Git", "arrows": "➢ Selenium\n➢ Java\n➢ Postman\n➢ Git",
+			"numbered dot": "1. Selenium\n2. Java\n3. Postman\n4. Git", "numbered bracket": "1) Selenium\n2) Java\n3) Postman\n4) Git",
+			"labels": "Testing: Selenium, Java\nTools: Postman, Git", "inline label": "Skills: Selenium, Java, Postman, Git",
+			"tabs": "Selenium\tJava\tPostman\tGit", "dashes": "- Selenium\n- Java\n- Postman\n- Git", "one per line": "Selenium\nJava\nPostman\nGit",
+		}
+		for name, block in styles.items():
+			with self.subTest(style=name):
+				self.assertEqual(parse_resume(f"A B\nSKILLS\n{block}\n")["skills"], "Selenium, Java, Postman, Git")
+
+	def test_a_wrapped_skills_line_is_joined_but_a_new_bullet_is_not(self):
+		wrapped = "Manual Testing • Test Case Design • Smoke & Sanity Testing • Regression Testing • Exploratory Testing • Jira • Postman\nBasics • SQL Basics"
+		self.assertIn("Postman Basics", parse_resume(f"A B\nSKILLS\n{wrapped}\n")["skills"].split(", "))
+		carried = wrapped.replace("Postman\nBasics", "Postman\n• Basics")
+		self.assertIn("Basics", parse_resume(f"A B\nSKILLS\n{carried}\n")["skills"].split(", "))
+
+	def test_non_breaking_spaces_from_a_pdf_are_read_as_spaces(self):
+		text = "A B\nEDUCATION\nBS Software Engineering | X | 2015\nSKILLS\nSelenium • Java\n"
+		profile = parse_resume(text)
+		self.assertEqual(profile["education"], "BS Software Engineering | X | 2015")
+		self.assertEqual(profile["skills"], "Selenium, Java")
+
+	def test_last_job_in_many_layouts(self):
+		layouts = {
+			"bars": "Senior QA Engineer | ApexWare | 2022–Present", "at": "Senior QA Engineer at ApexWare (2022 - Present)",
+			"commas": "Senior QA Engineer, ApexWare, 2022-Present", "dashes": "Senior QA Engineer - ApexWare - Jan 2022 – Present",
+			"title then company": "Senior QA Engineer\nApexWare | 2022–Present", "company, title, dates": "ApexWare\nSenior QA Engineer\n2022–Present",
+			"title, dates, company": "Senior QA Engineer\n2022–Present\nApexWare", "bullet": "• Senior QA Engineer | ApexWare | 2022–Present",
+			"dates first": "2022–Present | Senior QA Engineer | ApexWare", "company first": "ApexWare | Senior QA Engineer | 2022–Present",
+			"numbered": "1. Senior QA Engineer | ApexWare | 2022–Present", "brackets": "Senior QA Engineer (ApexWare) 2022–Present",
+		}
+		for name, head in layouts.items():
+			with self.subTest(layout=name):
+				text = f"A B\nWORK EXPERIENCE\n{head}\n■ Built tests.\nQA Engineer | OldCo | 2019–2022\n"
+				profile = parse_resume(text)
+				self.assertEqual((profile.get("current_title"), profile.get("current_employer")), ("Senior QA Engineer", "ApexWare"))
+
+	def test_capitals_in_work_history_are_left_alone(self):
+		text = "A B\nWORK EXPERIENCE\nQA Engineer | 2020-2023\nAPEXWARE\nWrote tests.\nEDUCATION\nBS Software Engineering | X | 2015\n"
+		self.assertIn("APEXWARE", parse_resume(text)["work_history"])
+
+	def test_grouped_skills_and_tools_headings_all_end_up_in_skills(self):
+		groups = (
+			"Frontend Development\nReact.js, React Native, JavaScript (ES6+), TypeScript, Redux, Responsive Design\n"
+			"Cloud & DevOps\nGoogle Cloud Platform (GCP), AWS (EC2, S3, RDS), Docker, CI/CD (GitHub Actions, Jenkins)\n"
+			"Development Tools & Methodologies\nGit/GitHub, Agile/Scrum, TDD, Jira, Figma, Postman\n"
+			"AI & Productivity Tools\nGitHub Copilot, Claude AI, ChatGPT/GPT-4, AI Code Generation & Optimization\n"
+		)
+		expected = [
+			"React.js", "React Native", "JavaScript (ES6+)", "Redux", "Responsive Design", "Google Cloud Platform (GCP)",
+			"AWS (EC2, S3, RDS)", "Docker", "CI/CD (GitHub Actions, Jenkins)", "Git/GitHub", "Agile/Scrum", "Jira",
+			"GitHub Copilot", "Claude AI", "ChatGPT/GPT-4", "AI Code Generation & Optimization",
+		]
+		for heading in ("CORE TECHNICAL SKILLS", "TOOLS & TECHNOLOGIES", "Tools and Technologies", "TOOLS", "AI AGENTS PRODUCTIVITY TOOLS"):
+			with self.subTest(heading=heading):
+				text = f"JANE DOE\njane@example.com\n{heading}\n{groups}PROFESSIONAL EXPERIENCE\nFull-Stack Developer | Acme | 2020–Present\n"
+				skills = parse_resume(text)["skills"]
+				for item in expected:
+					self.assertIn(item, skills)
+				for label in ("Frontend Development", "Cloud & DevOps", "Development Tools & Methodologies", "AI & Productivity Tools"):
+					self.assertNotIn(label, skills)
+
+	def test_a_skills_section_and_a_tools_section_are_both_kept(self):
+		text = "A B\nCORE SKILLS\nPython, Django\nTOOLS & TECHNOLOGIES\nDocker, Jira\nEDUCATION\nBS Software Engineering | X | 2015\n"
+		profile = parse_resume(text)
+		self.assertEqual(profile["skills"], "Python, Django, Docker, Jira")
+		self.assertEqual(profile["education"], "BS Software Engineering | X | 2015")
+
 	def test_html_is_escaped(self):
 		import frappe
 
