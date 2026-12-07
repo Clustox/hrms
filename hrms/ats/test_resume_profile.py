@@ -105,6 +105,22 @@ class TestParseResume(unittest.TestCase):
 			self.assertIn(text, html)
 		self.assertNotIn("alary", html)
 
+	def test_selected_project_does_not_end_up_in_education(self):
+		text = (
+			"ETHAN BROOKS
+ethan.brooks@example.com
+EDUCATION
+BS Software Engineering | Central Institute | 2015-2019
+"
+			"SELECTED PROJECT
+Claims Processing Platform - automated policy search.
+"
+			"Experience: 7 years | Availability: 2-4 weeks | Full-time
+"
+		)
+		profile = parse_resume(text)
+		self.assertEqual(profile["education"], "BS Software Engineering | Central Institute | 2015-2019")
+
 	def test_html_is_escaped(self):
 		import frappe
 
