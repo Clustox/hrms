@@ -205,6 +205,33 @@ class TestParseResume(unittest.TestCase):
 		text = "A B\nWORK EXPERIENCE\nQA Engineer | 2020-2023\nAPEXWARE\nWrote tests.\nEDUCATION\nBS Software Engineering | X | 2015\n"
 		self.assertIn("APEXWARE", parse_resume(text)["work_history"])
 
+	def test_grouped_skills_and_tools_headings_all_end_up_in_skills(self):
+		groups = (
+			"Frontend Development\nReact.js, React Native, JavaScript (ES6+), TypeScript, Redux, Responsive Design\n"
+			"Cloud & DevOps\nGoogle Cloud Platform (GCP), AWS (EC2, S3, RDS), Docker, CI/CD (GitHub Actions, Jenkins)\n"
+			"Development Tools & Methodologies\nGit/GitHub, Agile/Scrum, TDD, Jira, Figma, Postman\n"
+			"AI & Productivity Tools\nGitHub Copilot, Claude AI, ChatGPT/GPT-4, AI Code Generation & Optimization\n"
+		)
+		expected = [
+			"React.js", "React Native", "JavaScript (ES6+)", "Redux", "Responsive Design", "Google Cloud Platform (GCP)",
+			"AWS (EC2, S3, RDS)", "Docker", "CI/CD (GitHub Actions, Jenkins)", "Git/GitHub", "Agile/Scrum", "Jira",
+			"GitHub Copilot", "Claude AI", "ChatGPT/GPT-4", "AI Code Generation & Optimization",
+		]
+		for heading in ("CORE TECHNICAL SKILLS", "TOOLS & TECHNOLOGIES", "Tools and Technologies", "TOOLS", "AI AGENTS PRODUCTIVITY TOOLS"):
+			with self.subTest(heading=heading):
+				text = f"JANE DOE\njane@example.com\n{heading}\n{groups}PROFESSIONAL EXPERIENCE\nFull-Stack Developer | Acme | 2020–Present\n"
+				skills = parse_resume(text)["skills"]
+				for item in expected:
+					self.assertIn(item, skills)
+				for label in ("Frontend Development", "Cloud & DevOps", "Development Tools & Methodologies", "AI & Productivity Tools"):
+					self.assertNotIn(label, skills)
+
+	def test_a_skills_section_and_a_tools_section_are_both_kept(self):
+		text = "A B\nCORE SKILLS\nPython, Django\nTOOLS & TECHNOLOGIES\nDocker, Jira\nEDUCATION\nBS Software Engineering | X | 2015\n"
+		profile = parse_resume(text)
+		self.assertEqual(profile["skills"], "Python, Django, Docker, Jira")
+		self.assertEqual(profile["education"], "BS Software Engineering | X | 2015")
+
 	def test_html_is_escaped(self):
 		import frappe
 
