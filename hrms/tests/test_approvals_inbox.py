@@ -107,18 +107,34 @@ _EMAILS = ("mgr_inbox@example.com", "other_inbox@example.com")
 
 
 def _purge():
-	# bulk_decision commits per item, so its fixtures survive FrappeTestCase rollback.
-	# Purge any leftovers so each run starts clean (idempotent).
+	# bulk_decision commits per item, and approving a punch request submits it
+	# (docstatus 1) + logs an Employee Checkin -- both survive FrappeTestCase
+	# rollback. Purge any leftovers so each run starts clean (idempotent):
+	# cancel submitted lifecycle docs before deleting, and drop test check-ins.
 	emps = frappe.get_all("Employee", filters={"employee_name": ["in", list(_NAMES)]}, pluck="name")
 	emps += [e for em in _EMAILS for e in frappe.get_all("Employee", filters={"user_id": em}, pluck="name")]
-	for e in set(emps):
-		for dt in ("Leave Application", "Attendance Request"):
-			for d in frappe.get_all(dt, filters={"employee": e}, pluck="name"):
-				frappe.delete_doc(dt, d, force=True, ignore_permissions=True, delete_permanently=True)
-		frappe.db.set_value("Employee", e, "reports_to", None)
-	for e in set(emps):
-		frappe.delete_doc("Employee", e, force=True, ignore_permissions=True, delete_permanently=True)
-	frappe.db.commit()
+	emps = list(set(emps))
+	frappe.flags.mute_emails = 1
+	try:
+		for e in emps:
+			for dt in ("Leave Application", "Attendance Request"):
+				for d in frappe.get_all(dt, filters={"employee": e}, fields=["name", "docstatus"]):
+					if d.docstatus == 1:  # cancel first -- a submitted doc can't be deleted
+						try:
+							frappe.get_doc(dt, d.name).cancel()
+						except Exception:
+							pass
+					frappe.delete_doc(dt, d.name, force=True, ignore_permissions=True, delete_permanently=True)
+			# punch-request approval logs a check-in; clear any attendance/check-ins too
+			for dt in ("Attendance", "Employee Checkin"):
+				for d in frappe.get_all(dt, filters={"employee": e}, pluck="name"):
+					frappe.delete_doc(dt, d, force=True, ignore_permissions=True, delete_permanently=True)
+			frappe.db.set_value("Employee", e, "reports_to", None)
+		for e in emps:
+			frappe.delete_doc("Employee", e, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+	finally:
+		frappe.flags.mute_emails = 0
 
 
 class TestApprovalsInbox(FrappeTestCase):
@@ -175,6 +191,58 @@ class TestApprovalsInbox(FrappeTestCase):
 		self.assertEqual(by_id[punch]["type"], "Missed punch")
 		self.assertEqual(by_id[punch]["status"], "Approved")
 		self.assertIn("Check-out", by_id[punch]["detail"])
+
+	def test_manager_can_approve_punch_request(self):
+		"""A missed-punch request is approvable by the employee's own manager
+		(not HR-only); approving it logs the missed Employee Checkin."""
+		from hrms.hr.doctype.attendance_request.attendance_request import set_wfh_decision
+
+		punch = _punch(self.r1, "2026-12-18", "Check-in", "09:15:00")
+		frappe.flags.mute_emails = 1
+		try:
+			frappe.set_user(self.mgr_user)
+			result = set_wfh_decision(punch, "Approved")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.flags.mute_emails = 0
+
+		self.assertEqual(result, "Approved")
+		doc = frappe.get_doc("Attendance Request", punch)
+		self.assertEqual(doc.status, "Approved")
+		self.assertEqual(doc.docstatus, 1)
+		# approval created the corrected check-in
+		self.assertTrue(doc.get("custom_created_checkin"))
+		ck = frappe.get_doc("Employee Checkin", doc.custom_created_checkin)
+		self.assertEqual(ck.employee, self.r1)
+		self.assertEqual(ck.log_type, "IN")
+		self.assertEqual(str(ck.time), "2026-12-18 09:15:00")
+
+	def test_manager_can_reject_punch_request(self):
+		"""Rejecting a missed-punch leaves it unsubmitted with no check-in created."""
+		from hrms.hr.doctype.attendance_request.attendance_request import set_wfh_decision
+
+		punch = _punch(self.r2, "2026-12-19", "Check-out", "18:30:00")
+		frappe.set_user(self.mgr_user)
+		result = set_wfh_decision(punch, "Rejected")
+		frappe.set_user("Administrator")
+
+		self.assertEqual(result, "Rejected")
+		doc = frappe.get_doc("Attendance Request", punch)
+		self.assertEqual(doc.status, "Rejected")
+		self.assertEqual(doc.docstatus, 0)
+		self.assertFalse(doc.get("custom_created_checkin"))
+
+	def test_non_approver_cannot_approve_punch_request(self):
+		"""Someone who is neither the employee's approver nor HR still can't approve."""
+		from hrms.hr.doctype.attendance_request.attendance_request import set_wfh_decision
+
+		outsider = _user("other_inbox@example.com")
+		frappe.db.set_value("Employee", self.other, "user_id", outsider)
+		punch = _punch(self.r1, "2026-12-20", "Check-in", "09:00:00")
+		frappe.set_user(outsider)
+		with self.assertRaises(frappe.PermissionError):
+			set_wfh_decision(punch, "Approved")
+		frappe.set_user("Administrator")
 
 	def test_non_manager_gets_empty(self):
 		from hrms.api import get_pending_approvals
