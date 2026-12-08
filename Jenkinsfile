@@ -171,9 +171,28 @@ pipeline {
                 '''
             }
         }
-        stage('Redeploy dev stack') {
+        stage('Redeploy & migrate') {
+            // Bring the stack down, start ONLY the data services, then run
+            // migrate / build / clear-cache in a throwaway container while the
+            // app and its workers are still down -- otherwise migrate's
+            // ALTER TABLE deadlocks on metadata locks held by the running
+            // workers/scheduler (Lock wait timeout exceeded). Only once the DB
+            // is migrated and assets are rebuilt do we start the app, so a merge
+            // to develop is a complete, hands-off deploy with no manual steps.
             steps {
                 sh 'docker compose -f $COMPOSE_FILE -p $PROJECT down'
+                sh 'docker compose -f $COMPOSE_FILE -p $PROJECT up -d mariadb redis'
+                sh '''
+                  for i in $(seq 1 40); do
+                    docker compose -f $COMPOSE_FILE -p $PROJECT exec -T mariadb \
+                      mariadb -uroot -p123 -e "SELECT 1" >/dev/null 2>&1 && break
+                    sleep 3
+                  done
+                  RUN="docker compose -f $COMPOSE_FILE -p $PROJECT run --rm --no-deps -w /home/frappe/frappe-bench frappe"
+                  $RUN bench --site hrms.localhost migrate
+                  $RUN bench build --app hrms
+                  $RUN bench --site hrms.localhost clear-cache
+                '''
                 sh 'docker compose -f $COMPOSE_FILE -p $PROJECT up -d --build'
             }
         }

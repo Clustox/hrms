@@ -540,17 +540,17 @@ def _can_decide(doc) -> bool:
 
 @frappe.whitelist()
 def set_wfh_decision(name: str, decision: str) -> str:
-	"""Approve or reject a Work From Home / On Duty Attendance Request.
+	"""Approve or reject a Work From Home / On Duty / Missed Punch Attendance Request.
 	Callable by either of the employee's two computed approvers (Team Lead or
 	Manager) or an HR role -- not gated by the doctype's normal submit
 	permission, since the Employee role alone can't submit this doctype and
-	an approver is ordinarily just a regular employee themselves."""
+	an approver is ordinarily just a regular employee themselves. Approving a
+	punch request submits it, which logs the missed Employee Checkin (see
+	hrms.overrides.attendance_request.PunchAttendanceRequest.on_submit)."""
 	if decision not in ("Approved", "Rejected"):
 		frappe.throw(_("Invalid decision: {0}").format(decision))
 
 	doc = frappe.get_doc("Attendance Request", name)
-	if doc.get("custom_is_punch_request"):
-		frappe.throw(_("Punch requests are approved by HR, not here."))
 	if doc.status != "Pending":
 		frappe.throw(_("This request has already been decided."))
 	if not _can_decide(doc):
