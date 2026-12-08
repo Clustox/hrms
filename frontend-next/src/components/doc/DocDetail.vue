@@ -69,7 +69,8 @@
 import { ref, computed, watch } from "vue"
 import { useSessionStore } from "@/stores/session"
 import { useDoctypeFields } from "@/composables/useDoctypeFields"
-import { getDoc, getDocPermissions, saveDoc, submitDoc, cancelDoc, withdrawDraft } from "@/data/doc"
+import { getDoc, getDocPermissions, saveDoc, cancelDoc, withdrawDraft } from "@/data/doc"
+import { call } from "@/data/call"
 import { coerceOut } from "@/utils/docValues"
 import { detailView, detailSummaryFields } from "@/utils/detailView"
 import { toastBus } from "@/data/toastBus"
@@ -193,11 +194,20 @@ const onSave = () =>
 	}, "Saved")
 const onWithdraw = () => run(() => withdrawDraft(props.doctype, props.name), "Request withdrawn")
 const onCancel = () => run(() => cancelDoc(props.doctype, props.name), `${props.doctype} cancelled`)
-const onReject = () => run(() => saveDoc(props.doctype, props.name, { status: "Rejected" }), "Rejected")
-const onApprove = () =>
-	run(async () => {
-		await saveDoc(props.doctype, props.name, { status: "Approved" })
-		const fresh = await getDoc(props.doctype, props.name)
-		await submitDoc(fresh)
-	}, "Approved")
+// Approvals go through the SAME manager-scoped endpoint the inbox uses
+// (hrms.api.bulk_decision -> set_wfh_decision / _decide_leave, which check the
+// approver then act with ignore_permissions). The old saveDoc(status)+submitDoc
+// path relied on the doctype's STANDARD submit permission — which a manager on
+// the Employee role doesn't have for a WFH Attendance Request — so approving a
+// WFH request from the detail view failed ("not allowed to approve") while the
+// inbox worked. Routing both through bulk_decision removes that divergence.
+async function decide(decision) {
+	const res = await call("hrms.api.bulk_decision", {
+		items: JSON.stringify([{ doctype: props.doctype, name: props.name }]),
+		decision,
+	})
+	if (res && res.failed && res.failed.length) throw new Error(res.failed[0].error || "Couldn't update the request")
+}
+const onReject = () => run(() => decide("reject"), "Rejected")
+const onApprove = () => run(() => decide("approve"), "Approved")
 </script>
