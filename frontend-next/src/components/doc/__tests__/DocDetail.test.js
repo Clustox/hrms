@@ -7,10 +7,10 @@ vi.mock("@/data/doc", () => ({
 	getDoc: vi.fn(),
 	getDocPermissions: vi.fn(),
 	saveDoc: vi.fn().mockResolvedValue(null),
-	submitDoc: vi.fn().mockResolvedValue(null),
 	cancelDoc: vi.fn().mockResolvedValue(null),
 	withdrawDraft: vi.fn().mockResolvedValue(null),
 }))
+vi.mock("@/data/call", () => ({ call: vi.fn().mockResolvedValue({ done: ["X"], failed: [] }) }))
 vi.mock("@/composables/useDoctypeFields", () => ({
 	useDoctypeFields: () => ({
 		load: vi.fn().mockResolvedValue([
@@ -21,8 +21,12 @@ vi.mock("@/composables/useDoctypeFields", () => ({
 	fieldConfig: () => ({ create: null, relabel: {}, reqd: [], defaults: {}, order: [] }),
 }))
 
-import { getDoc, getDocPermissions, saveDoc, submitDoc, cancelDoc, withdrawDraft } from "@/data/doc"
+import { getDoc, getDocPermissions, saveDoc, cancelDoc, withdrawDraft } from "@/data/doc"
+import { call } from "@/data/call"
+import { toastBus } from "@/data/toastBus"
 import DocDetail from "@/components/doc/DocDetail.vue"
+
+const toasts = []
 
 async function render({ doc, perms, doctype = "Leave Application" }) {
 	getDoc.mockResolvedValue(doc)
@@ -36,6 +40,9 @@ beforeEach(() => {
 	setActivePinia(createPinia())
 	useSessionStore().employee = "CT-1"
 	vi.clearAllMocks()
+	call.mockResolvedValue({ done: ["X"], failed: [] })
+	toasts.length = 0
+	toastBus.on((t) => toasts.push(t))
 })
 
 describe("DocDetail", () => {
@@ -50,10 +57,11 @@ describe("DocDetail", () => {
 		expect(w.find('[data-testid="docdetail-reject"]').exists()).toBe(false)
 	})
 
-	it("manager + pending: Approve submits, Reject sets status only", async () => {
+	it("manager + pending: Approve/Reject go through bulk_decision (not standard submit)", async () => {
 		useSessionStore().employee = "MGR-1"
 		const w = await render({
-			doc: { doctype: "Leave Application", name: "LV2", employee: "CT-1", docstatus: 0, status: "Open" },
+			doc: { doctype: "Attendance Request", name: "AR2", employee: "CT-1", docstatus: 0, status: "Open" },
+			doctype: "Attendance Request",
 			perms: { read: 1, write: 1, submit: 1, cancel: 0 },
 		})
 		expect(w.find('[data-testid="docdetail-approve"]').exists()).toBe(true)
@@ -62,12 +70,32 @@ describe("DocDetail", () => {
 
 		await w.find('[data-testid="docdetail-approve"]').trigger("click")
 		await flushPromises()
-		expect(saveDoc).toHaveBeenCalledWith("Leave Application", "LV2", { status: "Approved" })
-		expect(submitDoc).toHaveBeenCalled()
+		expect(call).toHaveBeenCalledWith("hrms.api.bulk_decision", {
+			items: JSON.stringify([{ doctype: "Attendance Request", name: "AR2" }]),
+			decision: "approve",
+		})
+		// the standard submit path must NOT be used (it requires HR submit perms)
+		expect(saveDoc).not.toHaveBeenCalled()
 
 		await w.find('[data-testid="docdetail-reject"]').trigger("click")
 		await flushPromises()
-		expect(saveDoc).toHaveBeenCalledWith("Leave Application", "LV2", { status: "Rejected" })
+		expect(call).toHaveBeenCalledWith("hrms.api.bulk_decision", {
+			items: JSON.stringify([{ doctype: "Attendance Request", name: "AR2" }]),
+			decision: "reject",
+		})
+	})
+
+	it("surfaces a bulk_decision per-item failure as an error (no silent success)", async () => {
+		useSessionStore().employee = "MGR-1"
+		call.mockResolvedValueOnce({ done: [], failed: [{ name: "AR9", error: "You are not an approver for this request." }] })
+		const w = await render({
+			doc: { doctype: "Attendance Request", name: "AR9", employee: "CT-1", docstatus: 0, status: "Open" },
+			doctype: "Attendance Request",
+			perms: { read: 1, write: 1, submit: 1, cancel: 0 },
+		})
+		await w.find('[data-testid="docdetail-approve"]').trigger("click")
+		await flushPromises()
+		expect(toasts.some((t) => t.type === "error" && /not an approver/.test(t.message))).toBe(true)
 	})
 
 	it("owner edit sends coerced values (Check -> 1, not boolean true)", async () => {

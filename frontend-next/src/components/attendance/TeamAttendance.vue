@@ -68,7 +68,11 @@ const list = computed(() => (overview.data.value && overview.data.value.rows) ||
 watch(
 	() => [session.isManager, props.fromDate, props.toDate],
 	([mgr, from, to]) => {
-		if (mgr && from && to) overview.fetch({ scope: "subordinates", from_date: from, to_date: to })
+		// get_timesheet_overview defaults to page_length=10 (it's shared with the
+		// paginated HR dashboard). This view shows a manager's DIRECT reports, which
+		// is bounded, so request them all in one page — otherwise a manager with more
+		// than 10 reports only ever sees the first 10 (alphabetical).
+		if (mgr && from && to) overview.fetch({ scope: "subordinates", from_date: from, to_date: to, page_length: 500 })
 	},
 	{ immediate: true }
 )
