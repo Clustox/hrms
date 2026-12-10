@@ -6,6 +6,14 @@
 
 		<template v-else-if="drill">
 			<button class="text-sm text-accent self-start" @click="drill = null">← Back to team</button>
+			<!-- whose attendance this is: the member drilled into from the team list -->
+			<div v-if="drillMember" class="flex items-center gap-3">
+				<Avatar :name="drillMember.employee_name" size="sm" />
+				<div class="min-w-0">
+					<h2 class="text-lg font-semibold leading-tight truncate">{{ drillMember.employee_name }}</h2>
+					<p v-if="drillMember.designation" class="text-xs text-ink-soft truncate">{{ drillMember.designation }}</p>
+				</div>
+			</div>
 			<TimesheetTable :rows="memberRows.data.value || []" :filename="`team-${drill}`" />
 		</template>
 
@@ -82,6 +90,7 @@ const session = useSessionStore()
 const overview = useResource({ url: "hrms.api.get_timesheet_overview" })
 const memberRows = useResource({ url: "hrms.api.get_team_member_attendance_timesheet" })
 const drill = ref(null)
+const drillMember = ref(null) // selected member {employee, employee_name, designation} for the detail header
 
 // get_timesheet_overview returns a { total, start, page_length, rows } envelope and
 // supports server-side `start`/`page_length`/`search`. We page it (rather than load
@@ -142,6 +151,7 @@ const pct = (m) => {
 
 function openMember(m) {
 	drill.value = m.employee
+	drillMember.value = m
 	memberRows.fetch({ employee: m.employee, from_date: props.fromDate, to_date: props.toDate })
 }
 </script>
