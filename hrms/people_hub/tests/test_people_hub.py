@@ -38,15 +38,17 @@ def _seed_hub():
 	s.tagline, s.subtitle = "Welcome", "Your HR home"
 	s.save(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Policy", "title": "Published Policy", "category": "HR",
+		"icon": "Medical",
 		"document": "/private/files/leave-policy.pdf", "published": 1, "sort_order": 1}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Policy", "title": "Draft Policy",
 		"document": "/private/files/draft.pdf", "published": 0}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Process", "title": "Apply for leave", "body": "<p>Open the Leaves tab</p>",
+		"icon": "Onboarding",
 		"published": 1, "related_links": [{"label": "Apply leave", "url": "/hrms/leaves"}]}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Process", "title": "Draft Process", "body": "<p>x</p>",
 		"published": 0}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Contact", "department": "HR", "person_name": "Ayesha",
-		"role": "HR Business Partner", "email": "ayesha@clustox.com", "published": 1}).insert(ignore_permissions=True)
+		"role": "HR Business Partner", "email": "ayesha@clustox.com", "is_head": 1, "published": 1}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Photo", "image": "/private/files/eid.jpg", "event": "Eid 2026",
 		"published": 1}).insert(ignore_permissions=True)
 
@@ -143,3 +145,21 @@ class TestGetHub(FrappeTestCase):
 		self.assertEqual(hub["contacts"][0]["person_name"], "Ayesha")
 		self.assertEqual(hub["photos"][0]["event"], "Eid 2026")
 		self.assertEqual(hub["policies"][0]["document"], "/private/files/leave-policy.pdf")
+
+	def test_payload_carries_icon_and_is_head(self):
+		from hrms.people_hub.api import get_hub
+		hub = get_hub()
+		pol = next(p for p in hub["policies"] if p["title"] == "Published Policy")
+		self.assertEqual(pol["icon"], "Medical")
+		proc = next(p for p in hub["processes"] if p["title"] == "Apply for leave")
+		self.assertEqual(proc["icon"], "Onboarding")
+		hr = next(c for c in hub["contacts"] if c["person_name"] == "Ayesha")
+		self.assertEqual(int(hr["is_head"]), 1)
+
+
+class TestHubFieldConstants(FrappeTestCase):
+	def test_field_constants_include_new_fields(self):
+		from hrms.people_hub import api
+		self.assertIn("icon", api.POLICY_FIELDS)
+		self.assertIn("icon", api.PROCESS_FIELDS)
+		self.assertIn("is_head", api.CONTACT_FIELDS)
