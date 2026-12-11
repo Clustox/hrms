@@ -1,17 +1,19 @@
 <template>
 	<div class="p-7 max-w-[1280px] mx-auto flex flex-col gap-6" data-testid="people-hub">
-		<!-- Cover: LinkedIn-style banner + logo + title. Falls back to a flat band. -->
-		<section>
-			<div class="h-40 rounded-card overflow-hidden border border-line" :style="bannerImage ? '' : 'background: var(--accent-soft-bg)'">
-				<img v-if="bannerImage" :src="bannerImage" alt="" class="w-full h-full object-cover" data-testid="cover-image" />
-			</div>
-			<div class="flex items-end gap-4 px-6 -mt-10">
-				<div class="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center shrink-0 text-accent">
-					<ClustoxLogo :height="28" />
+		<!-- Cover: LinkedIn-style banner with the title overlaid over a scrim. Falls back to a flat band. -->
+		<section
+			class="relative h-48 sm:h-60 rounded-card overflow-hidden border border-line"
+			:style="bannerImage ? '' : 'background: var(--accent-soft-bg)'"
+		>
+			<img v-if="bannerImage" :src="bannerImage" alt="" class="absolute inset-0 w-full h-full object-cover object-center" data-testid="cover-image" />
+			<div v-if="bannerImage" class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"></div>
+			<div class="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex items-end gap-4">
+				<div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-surface border border-line flex items-center justify-center shrink-0 text-accent">
+					<ClustoxLogo :height="26" />
 				</div>
-				<div class="pb-2">
-					<h1 class="font-display text-3xl font-semibold tracking-tight">People Hub</h1>
-					<p class="text-[15px] text-ink-soft">{{ tagline }}</p>
+				<div class="min-w-0 pb-1">
+					<h1 class="font-display text-2xl sm:text-3xl font-semibold tracking-tight" :class="bannerImage ? 'text-white drop-shadow' : ''">People Hub</h1>
+					<p class="text-sm sm:text-[15px]" :class="bannerImage ? 'text-white/85' : 'text-ink-soft'">{{ tagline }}</p>
 				</div>
 			</div>
 		</section>
