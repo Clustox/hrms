@@ -1,4 +1,6 @@
 import { ref } from "vue"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { mount } from "@vue/test-utils"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
@@ -85,6 +87,21 @@ describe("PeopleHub", () => {
 		const w = mountHub(FULL)
 		await w.vm.$nextTick()
 		expect(w.find('[data-testid="gallery"]').exists()).toBe(true)
+	})
+
+	it("styles the process body via a defined prose-hub class", async () => {
+		// The SideSheet renders the Text Editor body as HTML; without a defined
+		// prose-hub rule, Tailwind preflight strips list markers + heading sizes.
+		const w = mountHub(FULL)
+		await w.vm.$nextTick()
+		await w.find('[data-testid="process"]').trigger("click")
+		await w.vm.$nextTick()
+		const body = w.find(".prose-hub")
+		expect(body.exists()).toBe(true)
+		expect(body.html()).toContain("<p>x</p>")
+
+		const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8")
+		expect(css).toMatch(/\.prose-hub\b/)
 	})
 
 	it("hides cover image, gallery, team, and departments when data is empty", async () => {
