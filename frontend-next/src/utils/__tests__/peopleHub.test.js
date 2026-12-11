@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { resolveHubLink, realContacts } from "@/utils/peopleHub"
+import { resolveHubLink, realContacts, peopleTeam, directoryDepartments } from "@/utils/peopleHub"
 
 describe("resolveHubLink", () => {
 	it("maps an app path to an in-app route, stripping either mount prefix", () => {
@@ -25,5 +25,48 @@ describe("realContacts", () => {
 			{ person_name: "Test Admin", email: "admin@example.com", role: "Admin" },
 		])
 		expect(out.map((c) => c.person_name)).toEqual(["Sana Khan"])
+	})
+})
+
+describe("peopleTeam", () => {
+	it("splits HR into head + members", () => {
+		const r = peopleTeam([
+			{ name: "a", department: "HR", is_head: 0 },
+			{ name: "b", department: "HR", is_head: 1 },
+			{ name: "c", department: "IT", is_head: 0 },
+		])
+		expect(r.head.name).toBe("b")
+		expect(r.members.map((m) => m.name)).toEqual(["a"])
+	})
+	it("no head → head null, all HR are members", () => {
+		const r = peopleTeam([{ name: "a", department: "HR", is_head: 0 }])
+		expect(r.head).toBeNull()
+		expect(r.members.map((m) => m.name)).toEqual(["a"])
+	})
+	it("no HR contacts → empty", () => {
+		const r = peopleTeam([{ name: "c", department: "IT" }])
+		expect(r.head).toBeNull()
+		expect(r.members).toEqual([])
+	})
+	it("multiple heads → first is head, rest are members", () => {
+		const r = peopleTeam([
+			{ name: "h1", department: "HR", is_head: 1 },
+			{ name: "h2", department: "HR", is_head: 1 },
+		])
+		expect(r.head.name).toBe("h1")
+		expect(r.members.map((m) => m.name)).toEqual(["h2"])
+	})
+})
+
+describe("directoryDepartments", () => {
+	it("groups non-HR by department, preserving order", () => {
+		const r = directoryDepartments([
+			{ name: "a", department: "HR" },
+			{ name: "b", department: "IT" },
+			{ name: "c", department: "Admin" },
+			{ name: "d", department: "IT" },
+		])
+		expect(r.map((g) => g.department)).toEqual(["IT", "Admin"])
+		expect(r[0].contacts.map((c) => c.name)).toEqual(["b", "d"])
 	})
 })
