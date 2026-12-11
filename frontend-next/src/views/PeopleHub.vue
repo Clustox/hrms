@@ -1,5 +1,5 @@
 <template>
-	<div class="max-w-[1280px] mx-auto flex flex-col gap-6 pb-10" data-testid="people-hub">
+	<div class="p-7 max-w-[1280px] mx-auto flex flex-col gap-6" data-testid="people-hub">
 		<!-- Cover: LinkedIn-style banner + logo + title. Falls back to a flat band. -->
 		<section>
 			<div class="h-40 rounded-card overflow-hidden border border-line" :style="bannerImage ? '' : 'background: var(--accent-soft-bg)'">
@@ -57,7 +57,7 @@
 						<Icon :path="iconPath(p.icon)" :size="22" class="text-accent" />
 						<span class="text-xs font-medium leading-tight">{{ p.title }}</span>
 					</component>
-					<Card v-if="!policies.length" class="p-4 col-span-full"><EmptyState>No policies published yet. Contact HR.</EmptyState></Card>
+					<div v-if="!policies.length" class="col-span-full rounded-card border border-dashed border-line px-4 py-6 text-center text-sm text-ink-soft">No policies published yet. Contact HR.</div>
 				</div>
 			</section>
 
@@ -75,7 +75,7 @@
 						<Icon :path="iconPath(pr.icon)" :size="22" class="text-accent" />
 						<span class="text-xs font-medium leading-tight">{{ pr.title }}</span>
 					</button>
-					<Card v-if="!processes.length" class="p-4 col-span-full"><EmptyState>No processes yet.</EmptyState></Card>
+					<div v-if="!processes.length" class="col-span-full rounded-card border border-dashed border-line px-4 py-6 text-center text-sm text-ink-soft">No processes yet.</div>
 				</div>
 			</section>
 		</div>
@@ -156,7 +156,6 @@ import { resolveHubLink, realContacts, peopleTeam, directoryDepartments } from "
 import { iconPath } from "@/utils/peopleHubIcons"
 import Card from "@/components/ui/Card.vue"
 import Avatar from "@/components/ui/Avatar.vue"
-import EmptyState from "@/components/ui/EmptyState.vue"
 import Icon from "@/components/ui/Icon.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
