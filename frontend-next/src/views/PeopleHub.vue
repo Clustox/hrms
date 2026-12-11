@@ -21,7 +21,7 @@
 			<h2 class="text-base font-semibold">People &amp; Culture team</h2>
 			<Card class="p-6 flex flex-col items-center gap-0">
 				<div v-if="team.head" class="w-full max-w-[240px] text-center border border-line rounded-card p-4 bg-surface flex flex-col items-center gap-1" data-testid="team-head">
-					<Avatar :name="team.head.person_name" :src="team.head.photo" size="lg" />
+					<Avatar :name="team.head.person_name" :src="team.head.photo" size="2xl" />
 					<span class="text-sm font-semibold mt-1">{{ team.head.person_name }}</span>
 					<span class="text-xs text-ink-soft">{{ team.head.role }}</span>
 					<a v-if="team.head.email" :href="`mailto:${team.head.email}`" class="text-xs text-accent truncate max-w-full">{{ team.head.email }}</a>
@@ -29,7 +29,7 @@
 				<div v-if="team.head && team.members.length" class="w-px h-5 bg-line-control"></div>
 				<div v-if="team.members.length" class="grid gap-3 w-full" style="grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr))">
 					<div v-for="m in team.members" :key="m.name" class="text-center border border-line rounded-card p-4 bg-surface flex flex-col items-center gap-1" data-testid="team-member">
-						<Avatar :name="m.person_name" :src="m.photo" size="md" />
+						<Avatar :name="m.person_name" :src="m.photo" size="xl" />
 						<span class="text-sm font-semibold mt-1 truncate max-w-full">{{ m.person_name }}</span>
 						<span class="text-xs text-ink-soft truncate max-w-full">{{ m.role }}</span>
 						<a v-if="m.email" :href="`mailto:${m.email}`" class="text-xs text-accent truncate max-w-full">{{ m.email }}</a>

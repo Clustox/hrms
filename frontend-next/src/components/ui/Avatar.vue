@@ -16,6 +16,10 @@ const initials = computed(() => {
 	const p = (props.name || "").trim().split(/\s+/).filter(Boolean)
 	return p.length ? (p[0][0] + (p[1]?.[0] || "")).toUpperCase() : "U"
 })
-const sizeClass = computed(() => ({ sm: "w-8 h-8 text-xs", md: "w-9 h-9 text-sm", lg: "w-12 h-12 text-base" }[props.size]))
+const sizeClass = computed(
+	() =>
+		({ sm: "w-8 h-8 text-xs", md: "w-9 h-9 text-sm", lg: "w-12 h-12 text-base", xl: "w-16 h-16 text-lg", "2xl": "w-20 h-20 text-xl" }[props.size] ||
+			"w-9 h-9 text-sm")
+)
 const style = computed(() => ({ background: props.tint || "var(--accent-soft-bg)", color: props.ink || "var(--accent-soft-text)" }))
 </script>
