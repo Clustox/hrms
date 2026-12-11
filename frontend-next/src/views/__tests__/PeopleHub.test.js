@@ -83,6 +83,16 @@ describe("PeopleHub", () => {
 		expect(w.html()).not.toContain("HR Department")
 	})
 
+	it("shows the contact email as text under the name in who-to-ask", async () => {
+		const w = mountHub(FULL)
+		await w.vm.$nextTick()
+		const dept = w.findAll('[data-testid="department"]').find((d) => d.text().includes("IT Department"))
+		const email = dept.find('[data-testid="contact-email"]')
+		expect(email.exists()).toBe(true)
+		expect(email.text()).toContain("it@x.com")
+		expect(email.attributes("href")).toBe("mailto:it@x.com")
+	})
+
 	it("renders the gallery at the bottom when photos exist", async () => {
 		const w = mountHub(FULL)
 		await w.vm.$nextTick()
