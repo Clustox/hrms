@@ -5,10 +5,11 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "title_field": "title",
- "field_order": ["title", "category", "summary", "body", "related_links", "published", "sort_order"],
+ "field_order": ["title", "category", "icon", "summary", "body", "related_links", "published", "sort_order"],
  "fields": [
   {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
   {"fieldname": "category", "fieldtype": "Select", "label": "Category", "options": "HR\nIT\nFinance\nAdmin\nGeneral", "default": "General", "in_list_view": 1},
+  {"fieldname": "icon", "fieldtype": "Select", "label": "Icon", "options": "\nMedical\nLeave\nMeal\nLoan\nOnboarding\nExit\nReimbursement\nProbation\nDocument\nInsurance\nHandbook\nTravel\nTraining\nWellbeing\nAttendance\nBenefits\nGeneral", "description": "Icon shown on the tile in the People Hub page."},
   {"fieldname": "summary", "fieldtype": "Small Text", "label": "Summary"},
   {"fieldname": "body", "fieldtype": "Text Editor", "label": "Steps / Guide", "reqd": 1},
   {"fieldname": "related_links", "fieldtype": "Table", "label": "Related Links", "options": "People Hub Process Link"},
