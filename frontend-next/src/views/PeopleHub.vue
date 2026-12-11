@@ -91,12 +91,10 @@
 							<Avatar :name="c.person_name" :src="c.photo" size="sm" />
 							<div class="flex flex-col min-w-0 flex-1">
 								<span class="text-sm font-medium truncate">{{ c.person_name }}</span>
-								<span class="text-xs text-ink-soft truncate">{{ c.role }}</span>
+								<span v-if="c.role" class="text-xs text-ink-soft truncate">{{ c.role }}</span>
+								<a v-if="c.email" :href="`mailto:${c.email}`" class="text-xs text-accent truncate max-w-full" data-testid="contact-email">{{ c.email }}</a>
 							</div>
-							<a v-if="c.email" :href="`mailto:${c.email}`" class="text-accent" :title="c.email" aria-label="Email" data-testid="contact-email">
-								<Icon :path="ICON_MAIL" :size="15" />
-							</a>
-							<a v-if="c.phone" :href="`tel:${c.phone}`" class="text-accent" :title="c.phone" aria-label="Call">
+							<a v-if="c.phone" :href="`tel:${c.phone}`" class="text-accent shrink-0" :title="c.phone" aria-label="Call">
 								<Icon :path="ICON_PHONE" :size="15" />
 							</a>
 						</div>
@@ -176,7 +174,6 @@ const linkOf = (url) => resolveHubLink(url)
 
 const ICON_ARROW = "M5 12h14M13 6l6 6-6 6"
 const ICON_EXT = "M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"
-const ICON_MAIL = "M3 6h18v12H3zM3 7l9 6 9-6"
 const ICON_PHONE = "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L20 13l-5-2"
 
 onMounted(() => mountProbe("people-hub"))
