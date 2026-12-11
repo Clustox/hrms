@@ -34,3 +34,33 @@ export function realContacts(contacts) {
 		return true
 	})
 }
+
+// The People & Culture org chart is the HR department. The head node is the HR
+// contact flagged is_head (the first, if several); the rest render as the row
+// below. Input is expected pre-sorted (get_hub returns sort_order asc).
+export const TEAM_DEPARTMENT = "HR"
+export function peopleTeam(contacts) {
+	const hr = (contacts || []).filter((c) => c.department === TEAM_DEPARTMENT)
+	const headIdx = hr.findIndex((c) => Boolean(c.is_head))
+	const head = headIdx === -1 ? null : hr[headIdx]
+	const members = hr.filter((_, i) => i !== headIdx)
+	return { head, members }
+}
+
+// "Who to ask": every non-HR contact, grouped by department. Group order and
+// within-group order follow first appearance in the (already sorted) input.
+export function directoryDepartments(contacts) {
+	const groups = []
+	const byDept = new Map()
+	for (const c of contacts || []) {
+		if (c.department === TEAM_DEPARTMENT) continue
+		let g = byDept.get(c.department)
+		if (!g) {
+			g = { department: c.department, contacts: [] }
+			byDept.set(c.department, g)
+			groups.push(g)
+		}
+		g.contacts.push(c)
+	}
+	return groups
+}
