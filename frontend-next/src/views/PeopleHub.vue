@@ -1,81 +1,98 @@
 <template>
-	<div class="p-7 max-w-[1280px] mx-auto flex flex-col gap-6" data-testid="people-hub">
-		<section class="flex flex-col gap-1.5">
-			<h1 class="font-display text-4xl font-semibold tracking-tight">People Hub</h1>
-			<p class="text-[15px] text-ink-soft">{{ hub.settings?.tagline || "Policies, processes and who to ask" }}</p>
-		</section>
-
-		<!-- Policies: a card opens its PDF when one is attached. -->
-		<section class="flex flex-col gap-3">
-			<h2 class="text-base font-semibold">Policies</h2>
-			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr))">
-				<component
-					:is="p.document ? 'a' : 'div'"
-					v-for="p in hub.policies || []"
-					:key="p.name"
-					:href="p.document || undefined"
-					:target="p.document ? '_blank' : undefined"
-					:rel="p.document ? 'noopener' : undefined"
-					class="group block rounded-card border border-line bg-surface p-4 flex flex-col gap-2"
-					:class="p.document ? 'hover:border-line-control hover:shadow-sm transition cursor-pointer' : ''"
-					data-testid="policy"
-				>
-					<div class="flex items-center justify-between gap-2">
-						<span class="text-sm font-semibold">{{ p.title }}</span>
-						<Pill v-if="p.category" tone="neutral" :label="p.category" />
-					</div>
-					<span class="text-xs text-ink-soft line-clamp-2">{{ p.summary }}</span>
-					<span v-if="p.document" class="text-xs font-medium text-accent inline-flex items-center gap-1 mt-0.5">
-						<Icon :path="ICON_DOC" :size="13" /> View PDF
-					</span>
-				</component>
-				<Card v-if="!(hub.policies || []).length" class="p-4"><EmptyState>No policies published yet. Contact HR.</EmptyState></Card>
+	<div class="max-w-[1280px] mx-auto flex flex-col gap-6 pb-10" data-testid="people-hub">
+		<!-- Cover: LinkedIn-style banner + logo + title. Falls back to a flat band. -->
+		<section>
+			<div class="h-40 rounded-card overflow-hidden border border-line" :style="bannerImage ? '' : 'background: var(--accent-soft-bg)'">
+				<img v-if="bannerImage" :src="bannerImage" alt="" class="w-full h-full object-cover" data-testid="cover-image" />
+			</div>
+			<div class="flex items-end gap-4 px-6 -mt-10">
+				<div class="w-20 h-20 rounded-full bg-surface border border-line flex items-center justify-center shrink-0 text-accent">
+					<ClustoxLogo :height="28" />
+				</div>
+				<div class="pb-2">
+					<h1 class="font-display text-3xl font-semibold tracking-tight">People Hub</h1>
+					<p class="text-[15px] text-ink-soft">{{ tagline }}</p>
+				</div>
 			</div>
 		</section>
 
-		<!-- Processes: each related link deep-links into the relevant flow. -->
-		<section class="flex flex-col gap-3">
-			<h2 class="text-base font-semibold">Processes</h2>
-			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr))">
-				<Card v-for="pr in hub.processes || []" :key="pr.name" class="p-4 flex flex-col gap-2.5" data-testid="process">
-					<span class="text-sm font-semibold">{{ pr.title }}</span>
-					<span class="text-xs text-ink-soft line-clamp-2">{{ pr.summary }}</span>
-					<div v-if="(pr.related_links || []).length" class="flex flex-wrap gap-2 mt-0.5">
-						<template v-for="(l, i) in pr.related_links" :key="i">
-							<RouterLink
-								v-if="linkOf(l.url) && !linkOf(l.url).external"
-								:to="linkOf(l.url).to"
-								class="inline-flex items-center gap-1 text-xs font-medium text-accent bg-muted hover:bg-subtle rounded-full px-2.5 py-1 transition"
-							>
-								{{ l.label }} <Icon :path="ICON_ARROW" :size="12" />
-							</RouterLink>
-							<a
-								v-else-if="linkOf(l.url)"
-								:href="linkOf(l.url).href"
-								target="_blank"
-								rel="noopener"
-								class="inline-flex items-center gap-1 text-xs font-medium text-accent bg-muted hover:bg-subtle rounded-full px-2.5 py-1 transition"
-							>
-								{{ l.label }} <Icon :path="ICON_EXT" :size="12" />
-							</a>
-							<span v-else class="text-xs text-ink-soft">{{ l.label }}</span>
-						</template>
+		<!-- People & Culture team: org chart (head over execs). Hidden when empty. -->
+		<section v-if="team.head || team.members.length" class="flex flex-col gap-3">
+			<h2 class="text-base font-semibold">People &amp; Culture team</h2>
+			<Card class="p-6 flex flex-col items-center gap-0">
+				<div v-if="team.head" class="w-full max-w-[240px] text-center border border-line rounded-card p-4 bg-surface flex flex-col items-center gap-1" data-testid="team-head">
+					<Avatar :name="team.head.person_name" :src="team.head.photo" size="lg" />
+					<span class="text-sm font-semibold mt-1">{{ team.head.person_name }}</span>
+					<span class="text-xs text-ink-soft">{{ team.head.role }}</span>
+					<a v-if="team.head.email" :href="`mailto:${team.head.email}`" class="text-xs text-accent truncate max-w-full">{{ team.head.email }}</a>
+				</div>
+				<div v-if="team.head && team.members.length" class="w-px h-5 bg-line-control"></div>
+				<div v-if="team.members.length" class="grid gap-3 w-full" style="grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr))">
+					<div v-for="m in team.members" :key="m.name" class="text-center border border-line rounded-card p-4 bg-surface flex flex-col items-center gap-1" data-testid="team-member">
+						<Avatar :name="m.person_name" :src="m.photo" size="md" />
+						<span class="text-sm font-semibold mt-1 truncate max-w-full">{{ m.person_name }}</span>
+						<span class="text-xs text-ink-soft truncate max-w-full">{{ m.role }}</span>
+						<a v-if="m.email" :href="`mailto:${m.email}`" class="text-xs text-accent truncate max-w-full">{{ m.email }}</a>
 					</div>
-				</Card>
-				<Card v-if="!(hub.processes || []).length" class="p-4"><EmptyState>No processes yet.</EmptyState></Card>
-			</div>
+				</div>
+			</Card>
 		</section>
 
-		<!-- Who to ask: real HR contacts, each reachable by email / phone. -->
-		<section class="flex flex-col gap-3">
+		<!-- Policies + Processes: icon tiles. -->
+		<div class="grid gap-6" style="grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr))">
+			<section class="flex flex-col gap-3">
+				<h2 class="text-base font-semibold">Policies</h2>
+				<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+					<component
+						:is="p.document ? 'a' : 'div'"
+						v-for="p in policies"
+						:key="p.name"
+						:href="p.document || undefined"
+						:target="p.document ? '_blank' : undefined"
+						:rel="p.document ? 'noopener' : undefined"
+						class="rounded-card border border-line bg-surface p-3 flex flex-col items-center text-center gap-2"
+						:class="p.document ? 'hover:border-line-control hover:shadow-sm transition cursor-pointer' : ''"
+						data-testid="policy"
+					>
+						<Icon :path="iconPath(p.icon)" :size="22" class="text-accent" />
+						<span class="text-xs font-medium leading-tight">{{ p.title }}</span>
+					</component>
+					<Card v-if="!policies.length" class="p-4 col-span-full"><EmptyState>No policies published yet. Contact HR.</EmptyState></Card>
+				</div>
+			</section>
+
+			<section class="flex flex-col gap-3">
+				<h2 class="text-base font-semibold">Processes</h2>
+				<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+					<button
+						v-for="pr in processes"
+						:key="pr.name"
+						type="button"
+						@click="activeProcess = pr"
+						class="rounded-card border border-line bg-surface p-3 flex flex-col items-center text-center gap-2 hover:border-line-control hover:shadow-sm transition cursor-pointer"
+						data-testid="process"
+					>
+						<Icon :path="iconPath(pr.icon)" :size="22" class="text-accent" />
+						<span class="text-xs font-medium leading-tight">{{ pr.title }}</span>
+					</button>
+					<Card v-if="!processes.length" class="p-4 col-span-full"><EmptyState>No processes yet.</EmptyState></Card>
+				</div>
+			</section>
+		</div>
+
+		<!-- Who to ask: non-HR contacts grouped by department. -->
+		<section v-if="departments.length" class="flex flex-col gap-3">
 			<h2 class="text-base font-semibold">Who to ask</h2>
-			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
-				<Card v-for="c in contacts" :key="c.name" class="p-4 flex items-center gap-3" data-testid="contact">
-					<Avatar :name="c.person_name" size="md" />
-					<div class="flex flex-col min-w-0 flex-1">
-						<span class="text-sm font-semibold truncate">{{ c.person_name }}</span>
-						<span class="text-xs text-ink-soft truncate">{{ c.role }}<span v-if="c.department"> · {{ c.department }}</span></span>
-						<div class="flex items-center gap-2.5 mt-1.5">
+			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr))">
+				<Card v-for="d in departments" :key="d.department" class="p-4 flex flex-col gap-3" data-testid="department">
+					<span class="text-sm font-semibold">{{ d.department }} Department</span>
+					<div class="flex flex-col gap-2.5">
+						<div v-for="c in d.contacts" :key="c.name" class="flex items-center gap-3" data-testid="contact">
+							<Avatar :name="c.person_name" :src="c.photo" size="sm" />
+							<div class="flex flex-col min-w-0 flex-1">
+								<span class="text-sm font-medium truncate">{{ c.person_name }}</span>
+								<span class="text-xs text-ink-soft truncate">{{ c.role }}</span>
+							</div>
 							<a v-if="c.email" :href="`mailto:${c.email}`" class="text-accent" :title="c.email" aria-label="Email" data-testid="contact-email">
 								<Icon :path="ICON_MAIL" :size="15" />
 							</a>
@@ -85,29 +102,79 @@
 						</div>
 					</div>
 				</Card>
-				<Card v-if="!contacts.length" class="p-4"><EmptyState>No contacts yet.</EmptyState></Card>
 			</div>
 		</section>
+
+		<!-- Gallery: team event photos, at the bottom. Hidden when empty. -->
+		<section v-if="photos.length" class="flex flex-col gap-3" data-testid="gallery">
+			<h2 class="text-base font-semibold">Gallery</h2>
+			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr))">
+				<figure v-for="ph in photos" :key="ph.name" class="rounded-card border border-line bg-surface overflow-hidden">
+					<img :src="ph.image" :alt="ph.caption || ph.event || ''" class="w-full h-36 object-cover" />
+					<figcaption v-if="ph.caption || ph.event" class="p-2 text-xs text-ink-soft truncate">{{ ph.caption || ph.event }}</figcaption>
+				</figure>
+			</div>
+		</section>
+
+		<!-- Process detail: summary, steps, and deep links. -->
+		<SideSheet :open="!!activeProcess" :title="activeProcess?.title || ''" @close="activeProcess = null">
+			<div v-if="activeProcess" class="flex flex-col gap-4">
+				<p v-if="activeProcess.summary" class="text-sm text-ink-soft">{{ activeProcess.summary }}</p>
+				<div v-if="activeProcess.body" class="text-sm prose-hub" v-html="activeProcess.body"></div>
+				<div v-if="(activeProcess.related_links || []).length" class="flex flex-wrap gap-2">
+					<template v-for="(l, i) in activeProcess.related_links" :key="i">
+						<RouterLink
+							v-if="linkOf(l.url) && !linkOf(l.url).external"
+							:to="linkOf(l.url).to"
+							class="inline-flex items-center gap-1 text-xs font-medium text-accent bg-muted hover:bg-subtle rounded-full px-2.5 py-1 transition"
+							@click="activeProcess = null"
+						>
+							{{ l.label }} <Icon :path="ICON_ARROW" :size="12" />
+						</RouterLink>
+						<a
+							v-else-if="linkOf(l.url)"
+							:href="linkOf(l.url).href"
+							target="_blank"
+							rel="noopener"
+							class="inline-flex items-center gap-1 text-xs font-medium text-accent bg-muted hover:bg-subtle rounded-full px-2.5 py-1 transition"
+						>
+							{{ l.label }} <Icon :path="ICON_EXT" :size="12" />
+						</a>
+						<span v-else class="text-xs text-ink-soft">{{ l.label }}</span>
+					</template>
+				</div>
+			</div>
+		</SideSheet>
 	</div>
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { useResource } from "@/data/useResource"
 import { mountProbe } from "@/dev/mountProbe"
-import { resolveHubLink, realContacts } from "@/utils/peopleHub"
+import { resolveHubLink, realContacts, peopleTeam, directoryDepartments } from "@/utils/peopleHub"
+import { iconPath } from "@/utils/peopleHubIcons"
 import Card from "@/components/ui/Card.vue"
 import Avatar from "@/components/ui/Avatar.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
-import Pill from "@/components/ui/Pill.vue"
 import Icon from "@/components/ui/Icon.vue"
+import SideSheet from "@/components/overlay/SideSheet.vue"
+import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
 
 const res = useResource({ url: "hrms.people_hub.api.get_hub", auto: true })
 const hub = computed(() => res.data.value || {})
+const bannerImage = computed(() => hub.value.settings?.banner_image || "")
+const tagline = computed(() => hub.value.settings?.tagline || "Policies, processes and who to ask")
+const policies = computed(() => hub.value.policies || [])
+const processes = computed(() => hub.value.processes || [])
 const contacts = computed(() => realContacts(hub.value.contacts))
+const team = computed(() => peopleTeam(contacts.value))
+const departments = computed(() => directoryDepartments(contacts.value))
+const photos = computed(() => hub.value.photos || [])
+
+const activeProcess = ref(null)
 const linkOf = (url) => resolveHubLink(url)
 
-const ICON_DOC = "M7 3h7l4 4v14H7zM14 3v4h4M9 13h6M9 16h6"
 const ICON_ARROW = "M5 12h14M13 6l6 6-6 6"
 const ICON_EXT = "M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"
 const ICON_MAIL = "M3 6h18v12H3zM3 7l9 6 9-6"

@@ -1,11 +1,13 @@
 <template>
-	<span class="rounded-full flex items-center justify-center font-semibold shrink-0" :class="sizeClass" :style="style">{{ initials }}</span>
+	<img v-if="src" :src="src" alt="" class="rounded-full object-cover shrink-0" :class="sizeClass" />
+	<span v-else class="rounded-full flex items-center justify-center font-semibold shrink-0" :class="sizeClass" :style="style">{{ initials }}</span>
 </template>
 
 <script setup>
 import { computed } from "vue"
 const props = defineProps({
 	name: { type: String, default: "" },
+	src: { type: String, default: "" }, // optional photo URL; falls back to initials
 	tint: String,
 	ink: String,
 	size: { type: String, default: "md" },
