@@ -42,6 +42,14 @@ class TestEmployeeAutoUser(IntegrationTestCase):
 		self.assertNotIn("System Manager", roles)
 		self.assertNotIn("HR Manager", roles)  # HR cannot hand out roles through this
 
+	def test_hr_can_also_restrict_the_new_user_to_their_own_record(self):
+		hr = make_user("HR User")
+		email = f"restricted.{frappe.generate_hash(length=6)}@example.com"
+		employee = self.new_employee(hr, company_email=email, create_user_automatically=1, create_user_permission=1)
+		frappe.set_user("Administrator")
+		self.assertTrue(frappe.db.exists("User Permission", {"user": email, "allow": "Employee", "for_value": employee.name}))
+		self.assertTrue(frappe.db.exists("User Permission", {"user": email, "allow": "Company", "for_value": employee.company}))
+
 	def test_no_user_is_made_unless_asked(self):
 		hr = make_user("HR User")
 		employee = self.new_employee(hr, company_email=f"none.{frappe.generate_hash(length=6)}@example.com", create_user_automatically=0)
