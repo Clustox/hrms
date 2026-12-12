@@ -9,6 +9,7 @@ The recruiter connects their Gmail once (Email Account with Google sign-in, or U
 they do, mail goes out from the hiring sender in HR Settings, as it always has.
 """
 
+import hashlib
 import json
 
 import frappe
@@ -16,42 +17,96 @@ from frappe import _
 from frappe.core.doctype.communication.email import _make as make_system_communication
 from frappe.core.doctype.communication.email import make as make_user_communication
 
+from hrms.ats.email_layout import button, buttons, details, layout, paragraph, small
+
 MAX_BULK = 100  # per call; keeps one click well under Gmail's daily sending limit
+
+SIGN_OFF = paragraph("Kind regards,<br>{{ recruiter_name }}<br>{{ company }}", last=True)
 
 TEMPLATES = {
 	"ATS Acknowledgement": (
 		"We received your application for {{ job_name }}",
-		"<p>Dear {{ candidate_name }},</p>"
-		"<p>Thank you for applying for the {{ job_name }} position at {{ company }}. "
-		"We have received your application and our team will review it.</p>"
-		"<p>We will be in touch about the next steps.</p>"
-		"<p>Kind regards,<br>{{ recruiter_name }}</p>",
+		layout(
+			paragraph("Dear {{ candidate_name }},")
+			+ paragraph(
+				"Thank you for applying for the <b>{{ job_name }}</b> position at <b>{{ company }}</b>. "
+				"We have received your application and our team will review it."
+			)
+			+ paragraph("We will be in touch about the next steps. If you have any questions in the meantime, simply reply to this e-mail.")
+			+ SIGN_OFF
+		),
 	),
 	"ATS Interview Invitation": (
 		"Interview invitation: {{ job_name }}",
-		"<p>Dear {{ candidate_name }},</p>"
-		"<p>We would like to invite you to an interview for the {{ job_name }} position.</p>"
-		"<p><b>Date:</b> {{ interview_date }}<br><b>Time:</b> {{ interview_time }}"
-		"{% if meet_link %}<br><b>Meeting link:</b> {{ meet_link }}{% endif %}</p>"
-		"<p>Please reply to confirm that this time suits you.</p>"
-		"<p>Kind regards,<br>{{ recruiter_name }}</p>",
+		layout(
+			paragraph("Dear {{ candidate_name }},")
+			+ paragraph("We would like to invite you to an interview for the <b>{{ job_name }}</b> position at <b>{{ company }}</b>.")
+			+ details(
+				[
+					("Date", "{{ interview_date }}"),
+					("Time", "{{ interview_time }}"),
+					("Format", "{{ interview_mode }}"),
+					("Location", "{{ interview_location }}", "interview_location"),
+				]
+			)
+			+ "{% if meet_link %}"
+			+ buttons(button("Join the meeting", "{{ meet_link }}"))
+			+ small("If the button does not work, copy this link into your browser:<br>{{ meet_link }}")
+			+ "{% elif interview_mode == 'Online' %}"
+			+ small("The meeting link will be sent to you before the interview.")
+			+ "{% endif %}"
+			+ paragraph("Please reply to this e-mail to confirm that this time suits you, or to suggest another.")
+			+ SIGN_OFF
+		),
 	),
 	"ATS Rejection": (
 		"Your application for {{ job_name }}",
-		"<p>Dear {{ candidate_name }},</p>"
-		"<p>Thank you for your interest in the {{ job_name }} position at {{ company }} and for the time "
-		"you spent with us. After careful consideration we will not be taking your application forward.</p>"
-		"<p>We wish you every success.</p>"
-		"<p>Kind regards,<br>{{ recruiter_name }}</p>",
+		layout(
+			paragraph("Dear {{ candidate_name }},")
+			+ paragraph(
+				"Thank you for your interest in the <b>{{ job_name }}</b> position at <b>{{ company }}</b> and for the time you spent with us."
+			)
+			+ paragraph("After careful consideration we will not be taking your application forward. This is not a reflection of your potential, and we encourage you to apply for future roles that match your skills.")
+			+ paragraph("We wish you every success.")
+			+ SIGN_OFF
+		),
 	),
 	"ATS Offer": (
-		"Offer: {{ job_name }}",
-		"<p>Dear {{ candidate_name }},</p>"
-		"<p>We are pleased to offer you the {{ job_name }} position at {{ company }}. "
-		"The details of the offer will follow.</p>"
-		"<p>Kind regards,<br>{{ recruiter_name }}</p>",
+		"Your job offer from {{ company }}: {{ job_name }}",
+		layout(
+			paragraph("Dear {{ candidate_name }},")
+			+ paragraph(
+				"We are pleased to offer you the position of <b>{{ job_name }}</b> at <b>{{ company }}</b>. "
+				"Thank you for the time and care you put into the process."
+			)
+			+ "{% if accept_link %}"
+			+ paragraph("Please let us know your decision by <b>{{ offer_link_expiry }}</b>. It takes one click:")
+			+ buttons(button("Accept the offer", "{{ accept_link }}"), button("Decline the offer", "{{ reject_link }}", primary=False))
+			+ small(
+				"You will be asked to confirm before your answer is recorded. If the buttons do not work, copy one of these links into your browser:"
+				"<br>Accept: {{ accept_link }}<br>Decline: {{ reject_link }}"
+			)
+			+ "{% else %}"
+			+ paragraph("We will send you the details of the offer shortly.")
+			+ "{% endif %}"
+			+ paragraph("If you have any questions, simply reply to this e-mail.")
+			+ SIGN_OFF
+		),
 	),
 }
+
+# Earlier stock versions of these templates, as a short fingerprint of subject and message. A template that
+# still holds exactly one of them was never edited by HR, so it is upgraded to the current text.
+OLD_STOCK_VERSIONS = {
+	"ATS Acknowledgement": {"36066ec0795cf99c"},
+	"ATS Interview Invitation": {"526e3f098b10f300", "6b68a864ba968670"},
+	"ATS Rejection": {"897968354bcd28a2"},
+	"ATS Offer": {"0b06a3169ab8a682", "11ef83f75e4a8c34", "f60452ee3bf7f7fd"},
+}
+
+
+def fingerprint(subject: str, response: str) -> str:
+	return hashlib.sha256(f"{subject}\x00{response}".encode()).hexdigest()[:16]
 
 
 def seed_email_templates(commit: bool = True) -> None:
@@ -68,11 +123,30 @@ def seed_email_templates(commit: bool = True) -> None:
 					"reference_doctype": "Job Applicant",
 				}
 			).insert(ignore_permissions=True)
+		else:
+			current = frappe.db.get_value("Email Template", name, ["subject", "response"])
+			if fingerprint(*current) in OLD_STOCK_VERSIONS.get(name, ()):
+				frappe.db.set_value("Email Template", name, {"subject": subject, "response": response})
 	if commit:
 		frappe.db.commit()
 
 
 # ---- building the message
+
+
+def meeting_link(interview) -> str:
+	"""The link for an online interview: the one on the interview, else the Meet link of its calendar Event."""
+	if (interview.get("interview_mode") or "Online") != "Online":
+		return ""
+	if interview.get("meeting_link"):
+		return interview.meeting_link
+	event = frappe.db.get_value("Event", {"reference_doctype": "Interview", "reference_docname": interview.name}, "google_meet_link")
+	return event or ""
+
+
+def clock(value) -> str:
+	"""A time of day as 11:00 AM."""
+	return frappe.utils.get_time(value).strftime("%I:%M %p").lstrip("0")
 
 
 def template_context(applicant, interview: str | None = None) -> dict:
@@ -90,15 +164,22 @@ def template_context(applicant, interview: str | None = None) -> dict:
 		"interview_time": "",
 		"interview_type": "",
 		"meet_link": "",
+		"interview_mode": "",
+		"interview_location": "",
 	}
+	from hrms.ats.offer_response import offer_links
+
+	context.update(offer_links(applicant.name))  # Accept and Decline links, when an approved offer is waiting
 	if interview:
 		doc = frappe.get_doc("Interview", interview)
 		context.update(
 			{
 				"interview_date": frappe.utils.formatdate(doc.scheduled_on),
-				"interview_time": f"{frappe.utils.format_time(doc.from_time)} - {frappe.utils.format_time(doc.to_time)}",
+				"interview_time": f"{clock(doc.from_time)} - {clock(doc.to_time)}",
 				"interview_type": doc.interview_type,
-				"meet_link": frappe.db.get_value("Event", doc.get("event"), "google_meet_link") if doc.get("event") else "",
+				"meet_link": meeting_link(doc),
+				"interview_mode": doc.get("interview_mode") or "Online",
+				"interview_location": doc.get("interview_location") or "",
 			}
 		)
 	return context
