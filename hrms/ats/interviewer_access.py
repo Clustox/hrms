@@ -27,6 +27,18 @@ def _needs_no_grant(user: str) -> bool:
 	return bool(set(STAFF_ROLES) & set(frappe.get_roles(user)))
 
 
+def own_feedback_only(doc, method=None) -> None:
+	"""Interview Feedback validate hook: an interviewer from outside HR writes feedback under their own
+	name only. HR staff may still write it on behalf of an interviewer."""
+	from hrms.ats.permissions import is_restricted_guest
+
+	if is_restricted_guest() and doc.interviewer != frappe.session.user:
+		frappe.throw(
+			frappe._("You can only give feedback as yourself ({0}).").format(frappe.session.user),
+			frappe.PermissionError,
+		)
+
+
 def has_open_interview(user: str, job: str, ignore: str | None = None) -> bool:
 	return bool(
 		frappe.db.sql(

@@ -4,6 +4,7 @@
 frappe.ui.form.on("Interview Feedback", {
 	onload: function (frm) {
 		frm.ignore_doctypes_on_cancel_all = ["Interview"];
+		frm.trigger("own_feedback_only");
 
 		frm.set_query("interview", function () {
 			return {
@@ -12,6 +13,17 @@ frappe.ui.form.on("Interview Feedback", {
 				},
 			};
 		});
+	},
+
+	own_feedback_only: function (frm) {
+		// ATS: an interviewer from outside HR gives feedback as themselves, and cannot pick anyone else
+		const staff = ["System Manager", "HR Manager", "HR User", "ATS Recruiter"];
+		if (!frappe.user.has_role("ATS Guest") || frappe.user.has_role(staff)) return;
+		frm.set_query("interviewer", () => ({ filters: { name: frappe.session.user } }));
+		if (frm.is_new()) {
+			frm.set_value("interviewer", frappe.session.user);
+			frm.set_df_property("interviewer", "read_only", 1);
+		}
 	},
 
 	interview_type: function (frm) {
@@ -40,6 +52,7 @@ frappe.ui.form.on("Interview Feedback", {
 						},
 					};
 				});
+				frm.trigger("own_feedback_only");
 			},
 		});
 	},

@@ -402,7 +402,10 @@ doc_events = {
 	},
 	# ATS: what guests write is logged (hrms/ats/activity.py)
 	"Comment": {"after_insert": ["hrms.ats.activity.log_guest_note", "hrms.ats.notifications.new_note"]},
-	"Interview Feedback": {"after_insert": "hrms.ats.activity.log_guest_feedback"},
+	"Interview Feedback": {
+		"validate": "hrms.ats.interviewer_access.own_feedback_only",
+		"after_insert": "hrms.ats.activity.log_guest_feedback",
+	},
 	"Candidate": {
 		"onload": "hrms.ats.activity.log_guest_view",
 		"on_update": [
