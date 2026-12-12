@@ -16,6 +16,32 @@ frappe.ui.form.on("Job Opening", {
 		frm.trigger("add_pipeline_board_button");
 		frm.trigger("show_pipeline_counters");
 	},
+	pipeline_template: function (frm) {
+		// ATS: picking a template fills the stages straight away, so they can be reviewed before saving
+		if (!frm.doc.pipeline_template || !frm.is_new()) return;
+		const fill = () =>
+			frappe.db.get_doc("ATS Pipeline Template", frm.doc.pipeline_template).then((template) => {
+				frm.clear_table("pipeline_stages");
+				(template.stages || []).forEach((stage) => {
+					const row = frm.add_child("pipeline_stages");
+					[
+						"stage_name",
+						"stage_type",
+						"maps_to_status",
+						"visible_to_guests",
+						"color",
+						"auto_email_template",
+						"required_fields",
+					].forEach((field) => (row[field] = stage[field]));
+				});
+				frm.refresh_field("pipeline_stages");
+			});
+		if ((frm.doc.pipeline_stages || []).length) {
+			frappe.confirm(__("Replace the stages already on this job with the ones from this template?"), fill);
+		} else {
+			fill();
+		}
+	},
 	show_pipeline_counters: function (frm) {
 		// ATS: Hired / In pipeline / Dropped at the top of the job
 		if (frm.is_new()) return;

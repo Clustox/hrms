@@ -93,6 +93,7 @@ def job_opening_custom_fields() -> dict:
 				"label": _("Pipeline Template"),
 				"options": "ATS Pipeline Template",
 				"description": _("Stages are copied from this template when the job is created."),
+				"read_only": 0,  # an older version of this field was read-only; migrate must undo that
 				"insert_after": "pipeline_section",
 			},
 			{
