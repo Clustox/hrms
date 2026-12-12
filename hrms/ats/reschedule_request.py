@@ -63,8 +63,11 @@ def notify_recruiter(doc, reason: str, preferred_time: str) -> None:
 		]
 		if preferred_time:
 			rows.append((_("Preferred time"), esc(preferred_time)))
+		from hrms.ats.mail import pick_sender
+
 		frappe.sendmail(
 			recipients=recipients,
+			sender=pick_sender(frappe.session.user),  # the hiring account, like the other ATS e-mails
 			subject=_("Reschedule requested: {0} - {1}").format(doc.interview_type or doc.name, applicant or ""),
 			message=layout(
 				paragraph(_("{0} cannot make this interview and asks for a new time.").format(esc(who)))
