@@ -357,6 +357,7 @@ def interview_custom_fields() -> dict:
 				"label": _("Interview Mode"),
 				"options": LF.join(["Online", "Onsite"]),
 				"default": "Online",
+				"set_only_once": 1,  # the Meet link and the calendar slot depend on it: reschedule instead
 				"in_list_view": 0,
 				"insert_after": "to_time",
 				"description": _("Online interviews get a Google Meet link. Onsite interviews need a location."),

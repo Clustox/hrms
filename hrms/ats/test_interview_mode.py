@@ -87,6 +87,22 @@ class TestInterviewMode(IntegrationTestCase):
 			{"interview_mode": "Onsite", "interview_location": "Head office, Room 4"},
 		)
 
+	def test_the_mode_cannot_be_changed_once_the_interview_is_saved(self):
+		name = self.schedule(interview_mode="Online")
+		interview = frappe.get_doc("Interview", name)
+		interview.interview_mode = "Onsite"
+		interview.interview_location = "Head office"
+		with self.assertRaises(frappe.CannotChangeConstantError):
+			interview.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Interview", name, "interview_mode"), "Online")
+
+	def test_the_location_and_the_time_can_still_be_changed(self):
+		name = self.schedule(interview_mode="Onsite", interview_location="Room 1")
+		interview = frappe.get_doc("Interview", name)
+		interview.interview_location = "Room 2"
+		interview.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Interview", name, "interview_location"), "Room 2")
+
 	def test_only_online_or_onsite_is_accepted(self):
 		with self.assertRaises(frappe.ValidationError):
 			self.schedule(interview_mode="Phone")
