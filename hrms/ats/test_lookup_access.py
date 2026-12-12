@@ -4,7 +4,7 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from hrms.ats.roles import RECRUITER, SYSTEM_MANAGER_LOOKUPS, apply_roles_and_permissions
+from hrms.ats.roles import RECRUITER, SYSTEM_MANAGER_LOOKUPS, SYSTEM_MANAGER_READ, apply_roles_and_permissions
 
 
 def make_user(*roles):
@@ -57,6 +57,14 @@ class TestLookupAccess(IntegrationTestCase):
 				self.assertTrue(
 					frappe.has_permission(doctype, "read", user=user) or frappe.has_permission(doctype, "select", user=user)
 				)
+
+	def test_a_system_manager_can_read_a_department_and_interview_feedback(self):
+		apply_roles_and_permissions(commit=False)
+		user = make_user("System Manager")
+		for doctype in ("Department", *SYSTEM_MANAGER_READ):
+			with self.subTest(doctype=doctype):
+				self.assertTrue(frappe.has_permission(doctype, "read", user=user))
+		self.assertFalse(frappe.has_permission("Interview Feedback", "write", user=user))
 
 	def test_the_lookup_rule_does_not_give_write_access(self):
 		apply_roles_and_permissions(commit=False)

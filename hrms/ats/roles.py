@@ -69,7 +69,10 @@ GUEST_PERMISSIONS = {
 # The standard rules on these lists name only the HR roles, so a user whose only role is System Manager
 # (who approves requests and offers and has full access to jobs) is refused when a job, applicant,
 # interview or offer form loads them.
-SYSTEM_MANAGER_LOOKUPS = ("Employment Type", "Branch", "Designation", "Interview Type")
+# Department is only selectable through the Employee role, but the pipeline board reads the job's department.
+SYSTEM_MANAGER_LOOKUPS = ("Employment Type", "Branch", "Designation", "Interview Type", "Department")
+# the approver reads the interview feedback behind a decision
+SYSTEM_MANAGER_READ = ("Interview Feedback",)
 
 # a guest writes feedback of their own only
 GUEST_OWN_RECORDS = {"Interview Feedback": {"read": 1, "write": 1, "create": 1, "submit": 1}}
@@ -169,6 +172,8 @@ def apply_roles_and_permissions(commit: bool = True) -> None:
 		ensure_permission(doctype, GUEST, ptypes, if_owner=1)
 	for doctype in SYSTEM_MANAGER_LOOKUPS:
 		ensure_permission(doctype, "System Manager", {"read": 1, "select": 1})
+	for doctype in SYSTEM_MANAGER_READ:
+		ensure_permission(doctype, "System Manager", READ)
 	protect_salary_fields()
 	protect_counters()
 	if commit:
