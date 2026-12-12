@@ -33,16 +33,24 @@ def paragraph(text: str, last: bool = False) -> str:
 	return f'<p style="margin: 0 0 {0 if last else 16}px;">{text}</p>'
 
 
-def details(rows: list[tuple]) -> str:
+def _row(label: str, value: str) -> str:
+	return (
+		f'<tr><td style="padding: 4px 16px 4px 0; color: {MUTED}; white-space: nowrap; vertical-align: top;">{label}</td>'
+		f'<td style="padding: 4px 0; font-weight: bold;">{value}</td></tr>'
+	)
+
+
+def details(rows: list[tuple], each: tuple | None = None) -> str:
 	"""A small panel of label and value pairs. A row may carry a third item, a template condition that
-	decides whether the row is shown."""
+	decides whether the row is shown. `each` is (list name, label, value): one more row for every item of
+	that list in the template context, with the item available as `item`."""
 	cells = ""
 	for label, value, *condition in rows:
-		row = (
-			f'<tr><td style="padding: 4px 16px 4px 0; color: {MUTED}; white-space: nowrap; vertical-align: top;">{label}</td>'
-			f'<td style="padding: 4px 0; font-weight: bold;">{value}</td></tr>'
-		)
+		row = _row(label, value)
 		cells += "{% if " + condition[0] + " %}" + row + "{% endif %}" if condition else row
+	if each:
+		items, label, value = each
+		cells += "{% for item in " + items + " %}" + _row(label, value) + "{% endfor %}"
 	return (
 		f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 20px; padding: 12px 16px; '
 		f'background: {PAGE}; border-radius: 4px; width: 100%;">{cells}</table>'

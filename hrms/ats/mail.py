@@ -79,6 +79,13 @@ TEMPLATES = {
 				"We are pleased to offer you the position of <b>{{ job_name }}</b> at <b>{{ company }}</b>. "
 				"Thank you for the time and care you put into the process."
 			)
+			+ "{% if offer_salary or offer_terms %}"
+			+ paragraph("The main terms of your offer:")
+			+ details(
+				[("Salary", "{{ offer_salary }}", "offer_salary")],
+				each=("offer_terms", "{{ item.term | e }}", "{{ item.value | e }}"),
+			)
+			+ "{% endif %}"
 			+ "{% if accept_link %}"
 			+ paragraph("Please let us know your decision by <b>{{ offer_link_expiry }}</b>. It takes one click:")
 			+ buttons(button("Accept the offer", "{{ accept_link }}"), button("Decline the offer", "{{ reject_link }}", primary=False))
@@ -101,7 +108,7 @@ OLD_STOCK_VERSIONS = {
 	"ATS Acknowledgement": {"36066ec0795cf99c"},
 	"ATS Interview Invitation": {"526e3f098b10f300", "6b68a864ba968670"},
 	"ATS Rejection": {"897968354bcd28a2"},
-	"ATS Offer": {"0b06a3169ab8a682", "11ef83f75e4a8c34", "f60452ee3bf7f7fd"},
+	"ATS Offer": {"0b06a3169ab8a682", "11ef83f75e4a8c34", "f60452ee3bf7f7fd", "3629dbc5df30c5dd"},
 }
 
 
@@ -170,6 +177,9 @@ def template_context(applicant, interview: str | None = None) -> dict:
 	from hrms.ats.offer_response import offer_links
 
 	context.update(offer_links(applicant.name))  # Accept and Decline links, when an approved offer is waiting
+	from hrms.ats.offer_response import offer_details
+
+	context.update(offer_details(applicant.name))  # the salary and the terms of that offer
 	if interview:
 		doc = frappe.get_doc("Interview", interview)
 		context.update(

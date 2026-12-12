@@ -6,7 +6,8 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
 from hrms.ats.mail import send_candidate_email
-from hrms.ats.offer_response import awaiting_offer, check_link, offer_links, respond
+from hrms.ats.mail import render_template
+from hrms.ats.offer_response import awaiting_offer, check_link, offer_details, offer_links, respond
 from hrms.ats.test_offer_approval import APPROVER, RECRUITER, do, make_offer, make_user
 from hrms.ats.test_pipeline import make_job
 from hrms.ats.test_stage_logic import new_applicant
@@ -56,6 +57,37 @@ class TestOfferAnswerLinks(IntegrationTestCase):
 		self.assertTrue(links["accept_link"].endswith("&answer=accept"))
 		self.assertTrue(links["reject_link"].endswith("&answer=reject"))
 		self.assertTrue(links["offer_link_expiry"])
+
+	def test_the_offer_email_carries_the_salary_and_the_terms(self):
+		offer = make_offer(self.applicant, by=self.recruiter)
+		term = frappe.get_all("Offer Term", pluck="name", limit=1)[0]
+		doc = frappe.get_doc("Job Offer", offer.name)
+		doc.offered_salary = 250000
+		doc.append("offer_terms", {"offer_term": term, "value": "30 days & a <b>test</b>"})
+		doc.save()
+		do(self.recruiter, offer, "Send for Approval")
+		do(self.approver, offer, "Approve")
+		details = offer_details(self.applicant.name)
+		self.assertIn("250,000", details["offer_salary"])
+		self.assertEqual(details["offer_terms"], [{"term": term, "value": "30 days & a test"}])
+		_subject, message = render_template("ATS Offer", frappe.get_doc("Job Applicant", self.applicant.name))
+		self.assertIn("The main terms of your offer", message)
+		self.assertIn("250,000", message)
+		self.assertIn(term, message)
+		self.assertIn("30 days &amp; a test", message)  # what HR types is escaped
+
+	def test_an_offer_with_no_salary_or_terms_leaves_the_panel_out(self):
+		self.approved_offer_without_salary()
+		details = offer_details(self.applicant.name)
+		self.assertEqual(details["offer_terms"], [])
+		_subject, message = render_template("ATS Offer", frappe.get_doc("Job Applicant", self.applicant.name))
+		self.assertNotIn("The main terms of your offer", message)
+
+	def approved_offer_without_salary(self):
+		offer = make_offer(self.applicant, by=self.recruiter)
+		frappe.db.set_value("Job Offer", offer.name, {"offered_salary": 0, "workflow_state": "Pending Approval"})
+		do(self.approver, offer, "Approve")
+		frappe.db.set_value("Job Offer", offer.name, "offered_salary", 0)
 
 	def test_a_link_already_sent_keeps_working_when_the_links_are_made_again(self):
 		self.approved_offer()

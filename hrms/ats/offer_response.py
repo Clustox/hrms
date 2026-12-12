@@ -12,6 +12,7 @@ once: after the offer has been answered, cancelled or has run out, it only expla
 """
 
 import hmac
+import html
 
 import frappe
 from frappe import _
@@ -52,6 +53,27 @@ def offer_links(applicant: str) -> dict:
 		frappe.db.set_value("Job Offer", offer, {"response_token": token, "response_expires_on": expires}, update_modified=False)
 	base = f"{get_url()}/offer-response?offer={offer}&token={token}"
 	return {"accept_link": f"{base}&answer=accept", "reject_link": f"{base}&answer=reject", "offer_link_expiry": formatdate(expires)}
+
+
+def offer_details(applicant: str) -> dict:
+	"""The salary and the terms of the applicant's open offer, for the offer e-mail. Both are empty when
+	nothing was entered, and the e-mail then simply leaves them out."""
+	offer = awaiting_offer(applicant)
+	if not offer:
+		return {"offer_salary": "", "offer_terms": []}
+	doc = frappe.get_doc("Job Offer", offer)
+	salary = ""
+	if doc.get("offered_salary"):
+		currency = frappe.db.get_value("Company", doc.company, "default_currency") if doc.company else None
+		salary = frappe.utils.fmt_money(doc.offered_salary, currency=currency)
+	# Frappe has already cleaned what HR typed (it may hold tags and entities): show it as plain text and
+	# let the template escape it once
+	terms = [
+		{"term": row.offer_term, "value": html.unescape(frappe.utils.strip_html_tags(row.value or "")).strip()}
+		for row in doc.get("offer_terms") or []
+		if row.offer_term
+	]
+	return {"offer_salary": salary, "offer_terms": terms}
 
 
 def check_link(offer: str, token: str) -> tuple[dict | None, str]:
