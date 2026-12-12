@@ -284,6 +284,17 @@ def read_resume(file_url: str) -> dict:
 	return {field: value for field, value in values.items() if value}
 
 
+def phone_can_go_to_candidate(doc, before, phone: str) -> bool:
+	"""A phone number on an application goes to the candidate only when it is valid, belongs to no other
+	candidate, and either the recruiter edited an existing application or the candidate has no phone yet.
+	A new application never replaces the number a candidate already has."""
+	from hrms.ats.candidates import find_duplicate
+
+	if not validate_phone_number(phone) or find_duplicate(None, phone, exclude=doc.candidate):
+		return False
+	return before is not None or not frappe.db.get_value("Candidate", doc.candidate, "phone")
+
+
 def push_profile_to_candidate(doc, method=None):
 	"""Job Applicant on_update: what the recruiter typed or auto-filled on the applicant goes to the
 	candidate (the one record of the profile), and from there to the candidate's other applications."""
@@ -294,7 +305,7 @@ def push_profile_to_candidate(doc, method=None):
 	for applicant_field, candidate_field in APPLICANT_TO_CANDIDATE.items():
 		value = doc.get(applicant_field)
 		if value and value != (before.get(applicant_field) if before else None):
-			if applicant_field == "phone_number" and not validate_phone_number(value):
+			if applicant_field == "phone_number" and not phone_can_go_to_candidate(doc, before, value):
 				continue
 			changes[candidate_field] = value
 	if changes:
