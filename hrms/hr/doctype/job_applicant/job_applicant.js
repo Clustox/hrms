@@ -149,14 +149,14 @@ frappe.ui.form.on("Job Applicant", {
 					frm.refresh();
 				});
 			}
-			if (frm.doc.status !== "Rejected" && frm.doc.status !== "Accepted") {
+			if (frm.doc.status !== "Rejected" && frm.doc.status !== "Accepted" && !frm.events.at_offer_stage(frm)) {
 				frm.add_custom_button(__("Schedule Interview"), () => {
 					frm.events.show_schedule_interview_dialog(frm);
 				});
 			}
 		}
 
-		if (!frm.doc.__islocal && frm.doc.status == "Accepted") {
+		if (!frm.doc.__islocal && (frm.doc.status == "Accepted" || frm.events.at_offer_stage(frm))) {
 			if (frm.doc.__onload && frm.doc.__onload.job_offer) {
 				$('[data-doctype="Employee Onboarding"]').find("button").show();
 				$('[data-doctype="Job Offer"]').find("button").hide();
@@ -176,6 +176,12 @@ frappe.ui.form.on("Job Applicant", {
 				});
 			}
 		}
+	},
+
+	at_offer_stage: function (frm) {
+		// ATS: the offer is made while the card is in Ready to Offer or Offer Placed. Those stages may map to
+		// Shortlisted rather than Accepted, so the status alone no longer says it is time for an offer.
+		return ["Ready to Offer", "Offer Placed"].includes(frm.doc.pipeline_stage);
 	},
 
 	add_guest_move_button: function (frm) {
