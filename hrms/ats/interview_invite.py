@@ -9,6 +9,8 @@ when their Gmail is connected, and records it on the candidate's timeline.
 import frappe
 from frappe import _
 
+from hrms.ats.email_layout import button, buttons, details, layout, paragraph, small
+
 TEMPLATE = "ATS Interview Invitation"
 
 
@@ -68,30 +70,42 @@ def notify_interviewers(interview) -> None:
 		if not recipients:
 			return
 
-		from hrms.ats.mail import pick_sender
+		from hrms.ats.mail import clock, pick_sender
 
 		applicant = frappe.db.get_value(
 			"Job Applicant", interview.job_applicant, ["applicant_name", "job_title"], as_dict=True
 		)
-		job = frappe.db.get_value("Job Opening", applicant.job_title, "job_title") if applicant.job_title else ""
+		job_row = frappe.db.get_value("Job Opening", applicant.job_title, ["job_title", "company"], as_dict=True) if applicant.job_title else None
+		job = job_row.job_title if job_row else ""
+		company = frappe.utils.escape_html((job_row.company if job_row else "") or "")
 		when = (
 			f"{frappe.utils.formatdate(interview.scheduled_on)}, "
-			f"{frappe.utils.format_time(interview.from_time)} - {frappe.utils.format_time(interview.to_time)}"
+			f"{clock(interview.from_time)} - {clock(interview.to_time)}"
 		)
 		link = frappe.utils.get_url_to_form("Interview", interview.name)
-		lines = [
-			f"<p>{_('You have been assigned to an interview.')}</p>",
-			f"<p><b>{_('Candidate')}:</b> {frappe.utils.escape_html(applicant.applicant_name or interview.job_applicant)}<br>",
-			f"<b>{_('Job')}:</b> {frappe.utils.escape_html(job or '')}<br>",
-			f"<b>{_('Interview')}:</b> {frappe.utils.escape_html(interview.interview_type or '')}<br>",
-			f"<b>{_('When')}:</b> {when}</p>",
-			f'<p><a href="{link}">{_("Open the interview")}</a></p>',
-		]
+		online = (interview.get("interview_mode") or "Online") == "Online"
+		meeting = frappe.utils.escape_html(interview.get("meeting_link") or "") if online else ""
+		message = layout(
+			paragraph(_("You have been assigned to an interview."))
+			+ details(
+				[
+					(_("Candidate"), frappe.utils.escape_html(applicant.applicant_name or interview.job_applicant)),
+					(_("Job"), frappe.utils.escape_html(job or "")),
+					(_("Interview"), frappe.utils.escape_html(interview.interview_type or "")),
+					(_("When"), when),
+					(_("Format"), _("Online") if online else _("Onsite")),
+				]
+				+ ([(_("Location"), frappe.utils.escape_html(interview.get("interview_location")))] if not online and interview.get("interview_location") else [])
+			)
+			+ (buttons(button(_("Join the meeting"), meeting), button(_("Open the interview"), link, primary=False)) if meeting else buttons(button(_("Open the interview"), link)))
+			+ small(_("If the button does not work, copy this link into your browser:") + f"<br>{link}"),
+			company=company or "Clustox",
+		)
 		frappe.sendmail(
 			recipients=recipients,
 			sender=pick_sender(frappe.session.user),
 			subject=_("Interview scheduled: {0} - {1}").format(interview.interview_type, applicant.applicant_name),
-			message="".join(lines),
+			message=message,
 			reference_doctype="Interview",
 			reference_name=interview.name,
 		)

@@ -333,6 +333,9 @@ def job_applicant_custom_fields() -> dict:
 	}
 
 
+LF = chr(10)
+
+
 def interview_custom_fields() -> dict:
 	return {
 		"Interview": [
@@ -346,14 +349,87 @@ def interview_custom_fields() -> dict:
 				"allow_on_submit": 1,
 				"insert_after": "job_applicant",
 				"description": _("The candidate's answer to the calendar invitation."),
-			}
+			},
+			{
+				"fieldname": "interview_mode",
+				"fieldtype": "Select",
+				"label": _("Interview Mode"),
+				"options": LF.join(["Online", "Onsite"]),
+				"default": "Online",
+				"in_list_view": 0,
+				"insert_after": "to_time",
+				"description": _("Online interviews get a Google Meet link. Onsite interviews need a location."),
+			},
+			{
+				"fieldname": "interview_location",
+				"fieldtype": "Data",
+				"label": _("Location"),
+				"depends_on": "eval:doc.interview_mode=='Onsite'",
+				"mandatory_depends_on": "eval:doc.interview_mode=='Onsite'",
+				"insert_after": "interview_mode",
+				"description": _("The office, room or address."),
+			},
+			{
+				"fieldname": "meeting_link",
+				"fieldtype": "Data",
+				"label": _("Meeting Link"),
+				"options": "URL",
+				"depends_on": "eval:doc.interview_mode=='Online'",
+				"insert_after": "interview_location",
+				"description": _("The Google Meet link. It is created automatically when your Google Calendar is connected; otherwise paste a link."),
+			},
+		]
+	}
+
+
+def job_offer_custom_fields() -> dict:
+	return {
+		"Job Offer": [
+			{
+				"fieldname": "approval_comment",
+				"fieldtype": "Small Text",
+				"label": _("Approval Comment"),
+				"no_copy": 1,
+				"allow_on_submit": 1,
+				"insert_after": "offer_date",
+				"description": _("The approver's comment. Required when the offer is rejected."),
+			},
+			# the answer link in the offer e-mail: a random code, when it stops working, and when the candidate answered
+			{
+				"fieldname": "response_token",
+				"fieldtype": "Data",
+				"label": _("Answer Link Code"),
+				"hidden": 1,
+				"read_only": 1,
+				"no_copy": 1,
+				"allow_on_submit": 1,
+			},
+			{
+				"fieldname": "response_expires_on",
+				"fieldtype": "Datetime",
+				"label": _("Answer Link Expires On"),
+				"read_only": 1,
+				"no_copy": 1,
+				"allow_on_submit": 1,
+				"insert_after": "approval_comment",
+			},
+			{
+				"fieldname": "responded_on",
+				"fieldtype": "Datetime",
+				"label": _("Candidate Answered On"),
+				"read_only": 1,
+				"no_copy": 1,
+				"allow_on_submit": 1,
+				"insert_after": "response_expires_on",
+				"description": _("Set when the candidate answers from the link in the offer e-mail."),
+			},
 		]
 	}
 
 
 def get_ats_custom_fields() -> dict:
 	fields: dict[str, list] = {}
-	for getter in (department_custom_fields, job_opening_custom_fields, job_applicant_custom_fields, interview_custom_fields):
+	for getter in (department_custom_fields, job_opening_custom_fields, job_applicant_custom_fields, interview_custom_fields, job_offer_custom_fields):
 		for doctype, items in getter().items():
 			fields.setdefault(doctype, []).extend(items)
 	return fields
