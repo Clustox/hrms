@@ -94,7 +94,7 @@ class TestGuestNotesFeedbackAndMoves(GuestFixture):
 					"doctype": "Interview Feedback",
 					"interview": interview,
 					"interviewer": self.guest,
-					"result": "Cleared",
+					"result": "Recommend",
 					"feedback": "strong on testing",
 					"skill_assessment": [{"skill": "_Test Perm Skill", "rating": 0.8}],
 				}

@@ -27,6 +27,22 @@ class EmployeeMaster(Employee):
 
 		self.employee = self.name
 
+	def after_insert(self):
+		"""Clustox: "Create User Automatically" on save. ERPNext inserts the User with the caller's own
+		permissions, and HR roles cannot create a User, so saving the form failed with "No permission for
+		User". Use the same function as the Create User button, which creates it as the system and gives
+		the Employee role only."""
+		if not self.create_user_automatically or self.user_id:
+			return
+
+		from hrms.overrides.employee_user import create_user
+
+		create_user(
+			employee=self.name,
+			email=self.prefered_email or self.company_email or self.personal_email,
+			create_user_permission=self.create_user_permission,
+		)
+
 
 def validate_onboarding_process(doc, method=None):
 	"""Validates Employee Creation for linked Employee Onboarding"""

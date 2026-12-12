@@ -67,13 +67,23 @@ frappe.ui.form.on("Interview", {
 	add_custom_buttons: async function (frm) {
 		if (frm.doc.docstatus === 2 || frm.doc.__islocal) return;
 
-		if (frm.doc.status === "Pending") {
+		if (frm.doc.status === "Pending" && frm.perm[0] && frm.perm[0].write) {
 			frm.add_custom_button(
 				__("Reschedule Interview"),
 				function () {
 					frm.events.show_reschedule_dialog(frm);
 					frm.refresh();
 				},
+				__("Actions"),
+			);
+		} else if (
+			frm.doc.status === "Pending" &&
+			(frm.doc.interview_details || []).some((r) => r.interviewer === frappe.session.user)
+		) {
+			// a read-only interviewer cannot move the interview, but can ask the recruiter to
+			frm.add_custom_button(
+				__("Request Reschedule"),
+				() => frm.events.show_request_reschedule_dialog(frm),
 				__("Actions"),
 			);
 		}
@@ -120,6 +130,35 @@ frappe.ui.form.on("Interview", {
 				frm.refresh();
 			},
 		});
+	},
+
+	show_request_reschedule_dialog: function (frm) {
+		const d = new frappe.ui.Dialog({
+			title: __("Request Reschedule"),
+			fields: [
+				{ label: __("Reason"), fieldname: "reason", fieldtype: "Small Text", reqd: 1 },
+				{
+					label: __("Preferred time (optional)"),
+					fieldname: "preferred_time",
+					fieldtype: "Data",
+					description: __("For example: Thursday afternoon"),
+				},
+			],
+			primary_action_label: __("Send Request"),
+			primary_action(values) {
+				frappe
+					.call({
+						method: "hrms.ats.reschedule_request.request_reschedule",
+						args: { interview: frm.doc.name, ...values },
+					})
+					.then(() => {
+						d.hide();
+						frappe.show_alert({ message: __("Your request was sent to the recruiter."), indicator: "green" });
+						frm.reload_doc();
+					});
+			},
+		});
+		d.show();
 	},
 
 	show_reschedule_dialog: function (frm) {

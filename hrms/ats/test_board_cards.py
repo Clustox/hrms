@@ -69,6 +69,7 @@ class TestCandidateOnTheCard(IntegrationTestCase):
 		second_doc.candidate = candidate.name
 		second_doc.save()
 
+		candidate.reload()  # saving the applications above updated the candidate
 		candidate.current_title = "Senior QA Engineer"
 		candidate.current_employer = "Folio3"
 		candidate.save()
@@ -81,6 +82,7 @@ class TestCandidateOnTheCard(IntegrationTestCase):
 		mine = make_candidate("card.mine@example.com", "Intern", "A Ltd")
 		theirs = make_candidate("card.theirs@example.com", "Manager", "B Ltd")
 		mine_app, theirs_app = self.link("card.mine.app@example.com", mine), self.link("card.theirs.app@example.com", theirs)
+		mine.reload()
 		mine.current_title = "Engineer"
 		mine.save()
 		self.assertEqual(frappe.db.get_value("Job Applicant", mine_app, "candidate_title"), "Engineer")

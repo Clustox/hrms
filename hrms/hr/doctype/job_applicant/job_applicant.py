@@ -157,6 +157,8 @@ def schedule_interview(
 	from_time: str | None = None,
 	to_time: str | None = None,
 	interviewers: str | list | None = None,
+	interview_mode: str | None = None,
+	interview_location: str | None = None,
 ) -> str:
 	frappe.has_permission("Interview", ptype="create", throw=True)
 	frappe.has_permission("Job Applicant", ptype="read", doc=job_applicant, throw=True)
@@ -180,6 +182,14 @@ def schedule_interview(
 	interview.scheduled_on = scheduled_on
 	interview.from_time = from_time
 	interview.to_time = to_time
+	if interview_mode:
+		if interview_mode not in ("Online", "Onsite"):
+			frappe.throw(_("Interview Mode must be Online or Onsite."))
+		interview.interview_mode = interview_mode
+		if interview_mode == "Onsite":
+			if not (interview_location or "").strip():
+				frappe.throw(_("Say where an onsite interview takes place."))
+			interview.interview_location = interview_location.strip()
 
 	if isinstance(interviewers, str):
 		interviewers = json.loads(interviewers)

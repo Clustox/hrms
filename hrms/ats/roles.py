@@ -27,7 +27,7 @@ RECRUITER_PERMISSIONS = {
 	"Candidate": WORK,
 	"Interview": WORK,
 	"Interview Feedback": READ,
-	"Job Offer": READ,
+	"Job Offer": {"read": 1, "write": 1, "create": 1},  # drafts and revises; only the System Manager approves
 	"Job Requisition": READ,
 	"Staffing Plan": READ,  # job validation checks the Staffing Plan, as it does for HR User
 	"Drop Reason": READ,
@@ -45,6 +45,9 @@ RECRUITER_PERMISSIONS = {
 	"Job Applicant Source": SELECT,
 	"Currency": SELECT,
 	"User": SELECT,
+	"Job Opening Template": READ,  # the Templates button on a new job
+	"Job Offer Term Template": READ,  # the offer form's term templates
+	"Terms and Conditions": SELECT,
 }
 
 GUEST_PERMISSIONS = {
@@ -63,11 +66,23 @@ GUEST_PERMISSIONS = {
 	"User": SELECT,
 }
 
+# The standard rules on these lists name only the HR roles, so a user whose only role is System Manager
+# (who approves requests and offers and has full access to jobs) is refused when a job, applicant,
+# interview or offer form loads them.
+# Department is only selectable through the Employee role, but the pipeline board reads the job's department.
+SYSTEM_MANAGER_LOOKUPS = ("Employment Type", "Branch", "Designation", "Interview Type", "Department")
+# the approver reads the interview feedback behind a decision
+SYSTEM_MANAGER_READ = ("Interview Feedback",)
+
 # a guest writes feedback of their own only
 GUEST_OWN_RECORDS = {"Interview Feedback": {"read": 1, "write": 1, "create": 1, "submit": 1}}
 
 # salary fields: moved to level 1
-SALARY_FIELDS = {"Job Opening": ("lower_range", "upper_range"), "Job Applicant": ("lower_range", "upper_range")}
+SALARY_FIELDS = {
+	"Job Opening": ("lower_range", "upper_range"),
+	"Job Applicant": ("lower_range", "upper_range"),
+	"Job Offer": ("offered_salary", "salary_check"),
+}
 SALARY_LEVEL = 1
 SALARY_ROLES = ("System Manager", "HR Manager", "HR User", RECRUITER)
 
@@ -159,6 +174,10 @@ def apply_roles_and_permissions(commit: bool = True) -> None:
 		ensure_permission(doctype, GUEST, ptypes)
 	for doctype, ptypes in GUEST_OWN_RECORDS.items():
 		ensure_permission(doctype, GUEST, ptypes, if_owner=1)
+	for doctype in SYSTEM_MANAGER_LOOKUPS:
+		ensure_permission(doctype, "System Manager", {"read": 1, "select": 1})
+	for doctype in SYSTEM_MANAGER_READ:
+		ensure_permission(doctype, "System Manager", READ)
 	protect_salary_fields()
 	protect_counters()
 	if commit:

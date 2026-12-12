@@ -149,14 +149,14 @@ frappe.ui.form.on("Job Applicant", {
 					frm.refresh();
 				});
 			}
-			if (frm.doc.status !== "Rejected" && frm.doc.status !== "Accepted") {
+			if (frm.doc.status !== "Rejected" && frm.doc.status !== "Accepted" && !frm.events.at_offer_stage(frm)) {
 				frm.add_custom_button(__("Schedule Interview"), () => {
 					frm.events.show_schedule_interview_dialog(frm);
 				});
 			}
 		}
 
-		if (!frm.doc.__islocal && frm.doc.status == "Accepted") {
+		if (!frm.doc.__islocal && (frm.doc.status == "Accepted" || frm.events.at_offer_stage(frm))) {
 			if (frm.doc.__onload && frm.doc.__onload.job_offer) {
 				$('[data-doctype="Employee Onboarding"]').find("button").show();
 				$('[data-doctype="Job Offer"]').find("button").hide();
@@ -176,6 +176,12 @@ frappe.ui.form.on("Job Applicant", {
 				});
 			}
 		}
+	},
+
+	at_offer_stage: function (frm) {
+		// ATS: the offer is made while the card is in Ready to Offer or Offer Placed. Those stages may map to
+		// Shortlisted rather than Accepted, so the status alone no longer says it is time for an offer.
+		return ["Ready to Offer", "Offer Placed"].includes(frm.doc.pipeline_stage);
 	},
 
 	add_guest_move_button: function (frm) {
@@ -312,6 +318,76 @@ frappe.ui.form.on("Job Applicant", {
 	},
 
 	show_schedule_dialog: function (frm) {
+		// Times are picked from a list in 15 minute steps (06:00 to 22:00), so the From and To
+		// choices line up and nobody has to type a time. The end follows the start.
+		const STEP = 15;
+		const pad = (n) => String(n).padStart(2, "0");
+		const to_value = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}:00`;
+		const to_minutes = (value) => {
+			const [h, m] = (value || "00:00:00").split(":");
+			return parseInt(h, 10) * 60 + parseInt(m, 10);
+		};
+		const label = (minutes) => {
+			const h = Math.floor(minutes / 60);
+			const suffix = h >= 12 ? "PM" : "AM";
+			return `${pad(h % 12 === 0 ? 12 : h % 12)}:${pad(minutes % 60)} ${suffix}`;
+		};
+		const time_options = [];
+		for (let m = 6 * 60; m <= 22 * 60; m += STEP) {
+			time_options.push({ value: to_value(m), label: label(m) });
+		}
+		const now = new Date();
+		let start = Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 30) * 30;
+		if (start < 9 * 60 || start > 20 * 60) start = 9 * 60;
+		let duration = 60;
+
+		const e = frappe.utils.escape_html;
+		let check_timer = null;
+		const hint = __("Choose the date, the time and the interviewers to see who is free.");
+
+		const render_availability = (d, text) =>
+			d.fields_dict.availability.$wrapper.html(`<div class="text-muted small">${text}</div>`);
+
+		const check_availability = (d) => {
+			clearTimeout(check_timer);
+			check_timer = setTimeout(() => {
+				const v = d.get_values(true) || {};
+				const interviewers = (v.interviewers || []).map((r) => r.interviewer).filter(Boolean);
+				if (!v.scheduled_on || !v.from_time || !v.to_time || !interviewers.length) {
+					return render_availability(d, hint);
+				}
+				frappe
+					.xcall("hrms.ats.interview_calendar.check_slot", {
+						interviewers,
+						scheduled_on: v.scheduled_on,
+						from_time: v.from_time,
+						to_time: v.to_time,
+					})
+					.then((r) => {
+						const who = Object.keys(r.busy || {});
+						let html = who.length
+							? `<div class="text-danger"><b>${__("Not everyone is free at this time")}</b></div>` +
+								who
+									.map((w) => `<div><b>${e(w)}</b>: ${e((r.busy[w] || []).join(", "))}</div>`)
+									.join("")
+							: `<div class="text-success"><b>${__("All interviewers are free at this time")}</b></div>`;
+						if (!r.google_connected) {
+							const online = (d.get_value("interview_mode") || "Online") === "Online";
+							html += `<div class="text-muted">${
+								online
+									? __(
+											"Your Google Calendar is not connected, so only Frappe events were checked, and no Google Meet link or calendar invitation can be created.",
+										)
+									: __(
+											"Your Google Calendar is not connected, so only Frappe events were checked, and no calendar invitation can be created.",
+										)
+							}</div>`;
+						}
+						d.fields_dict.availability.$wrapper.html(`<div class="small">${html}</div>`);
+					});
+			}, 400);
+		};
+
 		let d = new frappe.ui.Dialog({
 			title: __("Schedule Interview"),
 			fields: [
@@ -341,38 +417,104 @@ frappe.ui.form.on("Job Applicant", {
 						});
 					},
 				},
+				{ fieldtype: "Section Break", label: __("When") },
 				{
-					label: __("From Time"),
-					fieldname: "from_time",
-					fieldtype: "Time",
-					reqd: 1,
-				},
-				{ fieldtype: "Column Break" },
-				{
-					label: __("Scheduled On"),
+					label: __("Date"),
 					fieldname: "scheduled_on",
 					fieldtype: "Date",
 					reqd: 1,
 					default: frappe.datetime.get_today(),
+					onchange() {
+						check_availability(d);
+					},
 				},
+				{ fieldtype: "Column Break" },
 				{
-					label: __("To Time"),
-					fieldname: "to_time",
-					fieldtype: "Time",
+					label: __("From"),
+					fieldname: "from_time",
+					fieldtype: "Select",
+					options: time_options,
 					reqd: 1,
+					default: to_value(start),
+					onchange() {
+						const from = to_minutes(d.get_value("from_time"));
+						const to = Math.min(from + duration, 22 * 60);
+						d.set_value("to_time", to_value(to));
+						check_availability(d);
+					},
+				},
+				{ fieldtype: "Column Break" },
+				{
+					label: __("To"),
+					fieldname: "to_time",
+					fieldtype: "Select",
+					options: time_options,
+					reqd: 1,
+					default: to_value(start + duration),
+					onchange() {
+						const from = to_minutes(d.get_value("from_time"));
+						const to = to_minutes(d.get_value("to_time"));
+						if (to <= from) {
+							frappe.show_alert({
+								message: __("The end time must be after the start time."),
+								indicator: "orange",
+							});
+							d.set_value("to_time", to_value(Math.min(from + duration, 22 * 60)));
+							return;
+						}
+						duration = to - from;
+						check_availability(d);
+					},
+				},
+				{ fieldtype: "Section Break", label: __("Format") },
+				{
+					label: __("Interview Mode"),
+					fieldname: "interview_mode",
+					fieldtype: "Select",
+					options: ["Online", "Onsite"],
+					default: "Online",
+					reqd: 1,
+					onchange() {
+						check_availability(d);
+					},
+				},
+				{ fieldtype: "Column Break" },
+				{
+					label: __("Location"),
+					fieldname: "interview_location",
+					fieldtype: "Data",
+					depends_on: "eval:doc.interview_mode=='Onsite'",
+					mandatory_depends_on: "eval:doc.interview_mode=='Onsite'",
+					description: __("The office, room or address."),
 				},
 				{
-					fieldtype: "Section Break",
-					label: __("Interviewers"),
+					fieldname: "online_note",
+					fieldtype: "HTML",
+					depends_on: "eval:doc.interview_mode=='Online'",
+					options: `<div class="text-muted small">${__(
+						"A Google Meet link is created, the slot is booked in your Google Calendar, and the link and the calendar invitation go to the interviewers and the candidate.",
+					)}</div>`,
 				},
+				{ fieldtype: "Section Break", label: __("Interviewers") },
 				{
 					fieldname: "interviewers",
 					fieldtype: "Table MultiSelect",
 					options: "Interview Detail",
+					onchange() {
+						check_availability(d);
+					},
 				},
+				{ fieldtype: "Section Break", label: __("Availability") },
+				{ fieldname: "availability", fieldtype: "HTML" },
 			],
 			primary_action_label: __("Schedule"),
 			primary_action(values) {
+				if (to_minutes(values.to_time) <= to_minutes(values.from_time)) {
+					return frappe.msgprint(__("The end time must be after the start time."));
+				}
+				if (values.interview_mode === "Onsite" && !(values.interview_location || "").trim()) {
+					return frappe.msgprint(__("Say where the onsite interview takes place."));
+				}
 				frappe.call({
 					method: "hrms.hr.doctype.job_applicant.job_applicant.schedule_interview",
 					args: {
@@ -382,6 +524,9 @@ frappe.ui.form.on("Job Applicant", {
 						from_time: values.from_time || null,
 						to_time: values.to_time || null,
 						interviewers: values.interviewers || [],
+						interview_mode: values.interview_mode,
+						interview_location:
+							values.interview_mode === "Onsite" ? values.interview_location : null,
 					},
 					callback(r) {
 						if (r.message) {
@@ -397,5 +542,6 @@ frappe.ui.form.on("Job Applicant", {
 			},
 		});
 		d.show();
+		render_availability(d, hint);
 	},
 });
