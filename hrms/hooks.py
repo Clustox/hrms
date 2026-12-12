@@ -361,7 +361,7 @@ doc_events = {
 	"Employee Checkin": {"after_insert": "hrms.telemetry.on_employee_checkin"},
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
 	"Job Offer": {
-		"validate": "hrms.ats.offer_approval.validate_rejection",
+		"validate": ["hrms.ats.offer_approval.validate_rejection", "hrms.ats.offer_approval.check_salary"],
 		"before_submit": "hrms.ats.offer_approval.require_approval_to_submit",
 		"on_submit": "hrms.telemetry.on_job_offer_submit",
 	},

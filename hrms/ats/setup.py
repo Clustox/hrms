@@ -388,6 +388,24 @@ def job_offer_custom_fields() -> dict:
 	return {
 		"Job Offer": [
 			{
+				"fieldname": "offered_salary",
+				"fieldtype": "Currency",
+				"label": _("Offered Salary"),
+				"options": "Company:company:default_currency",
+				"no_copy": 1,
+				"insert_after": "company",
+				"description": _("In the same unit as the approved salary range on the requisition. Needed before the offer goes for approval."),
+			},
+			{
+				"fieldname": "salary_check",
+				"fieldtype": "Small Text",
+				"label": _("Salary Check"),
+				"read_only": 1,
+				"no_copy": 1,
+				"insert_after": "offered_salary",
+				"description": _("Compared with the approved range on the requisition, for the approver."),
+			},
+			{
 				"fieldname": "approval_comment",
 				"fieldtype": "Small Text",
 				"label": _("Approval Comment"),

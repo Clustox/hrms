@@ -99,7 +99,13 @@ OFFER_ROWS = [
 
 OFFER_PENDING = layout(
 	paragraph("A job offer is waiting for your decision.")
-	+ details(OFFER_ROWS)
+	+ details(
+		[
+			*OFFER_ROWS,
+			("Offered salary", "{{ frappe.utils.fmt_money(doc.offered_salary) }}", "doc.offered_salary"),
+			("Salary check", "{{ doc.salary_check | e }}", "doc.salary_check"),
+		]
+	)
 	+ paragraph("You can approve it, or reject it with a comment.")
 	+ buttons(button("Review the offer", URL))
 	+ _fallback(URL),

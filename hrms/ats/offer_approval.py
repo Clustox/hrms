@@ -165,6 +165,60 @@ def require_approval_to_submit(doc, method=None) -> None:
 	frappe.throw(_("A Job Offer is submitted by getting it approved. Use Send for Approval."), title=_("Approval required"))
 
 
+def approved_range(doc) -> tuple[float, float] | None:
+	"""The salary range the System Manager approved on the requisition behind this offer's job."""
+	job = frappe.db.get_value("Job Applicant", doc.job_applicant, "job_title") if doc.get("job_applicant") else None
+	requisition = frappe.db.get_value("Job Opening", job, "job_requisition") if job else None
+	if not requisition:
+		return None
+	lower, upper = frappe.db.get_value("Job Requisition", requisition, ["approved_salary_lower", "approved_salary_upper"]) or (0, 0)
+	return (lower or 0, upper or 0) if (lower or upper) else None
+
+
+def salary_position(doc) -> str:
+	"""How the offered salary compares with the approved range: none, no_range, above, below or within."""
+	offered = doc.get("offered_salary") or 0
+	if not offered:
+		return "none"
+	approved = approved_range(doc)
+	if not approved:
+		return "no_range"
+	lower, upper = approved
+	if upper and offered > upper:
+		return "above"
+	if lower and offered < lower:
+		return "below"
+	return "within"
+
+
+def salary_check_text(doc) -> str:
+	"""One sentence for the approver: how the offered salary compares with the approved range."""
+	position = salary_position(doc)
+	if position == "none":
+		return ""
+	if position == "no_range":
+		return _("There is no approved salary range to compare with.")
+	lower, upper = approved_range(doc)
+	currency = frappe.db.get_value("Company", doc.get("company"), "default_currency") if doc.get("company") else None
+	shown = _("{0} to {1}").format(frappe.utils.fmt_money(lower, currency=currency), frappe.utils.fmt_money(upper, currency=currency))
+	return {
+		"above": _("Above the approved range ({0})."),
+		"below": _("Below the approved range ({0})."),
+		"within": _("Within the approved range ({0})."),
+	}[position].format(shown)
+
+
+def check_salary(doc, method=None) -> None:
+	"""Job Offer validate hook: the offer needs a salary before it goes for approval, and the approver is
+	told how it compares with the approved range. Going over the range is a warning, not a block: the
+	System Manager decides."""
+	if doc.get(STATE_FIELD) == PENDING and not doc.get("offered_salary"):
+		frappe.throw(_("Enter the offered salary before sending the offer for approval."))
+	doc.salary_check = salary_check_text(doc)
+	if salary_position(doc) == "above":
+		frappe.msgprint(doc.salary_check, title=_("Salary above the approved range"), indicator="orange", alert=True)
+
+
 def validate_rejection(doc, method=None) -> None:
 	"""Job Offer validate hook: a rejection says why, so the recruiter knows what to change."""
 	if doc.get(STATE_FIELD) == REJECTED and not (doc.get("approval_comment") or "").strip():

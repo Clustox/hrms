@@ -40,6 +40,7 @@ def make_offer(applicant, by="Administrator"):
 				"offer_date": today(),
 				"designation": job.designation,
 				"company": job.company,
+				"offered_salary": 100000,
 			}
 		).insert()
 

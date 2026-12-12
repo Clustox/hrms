@@ -78,7 +78,11 @@ SYSTEM_MANAGER_READ = ("Interview Feedback",)
 GUEST_OWN_RECORDS = {"Interview Feedback": {"read": 1, "write": 1, "create": 1, "submit": 1}}
 
 # salary fields: moved to level 1
-SALARY_FIELDS = {"Job Opening": ("lower_range", "upper_range"), "Job Applicant": ("lower_range", "upper_range")}
+SALARY_FIELDS = {
+	"Job Opening": ("lower_range", "upper_range"),
+	"Job Applicant": ("lower_range", "upper_range"),
+	"Job Offer": ("offered_salary", "salary_check"),
+}
 SALARY_LEVEL = 1
 SALARY_ROLES = ("System Manager", "HR Manager", "HR User", RECRUITER)
 
