@@ -27,7 +27,7 @@ RECRUITER_PERMISSIONS = {
 	"Candidate": WORK,
 	"Interview": WORK,
 	"Interview Feedback": READ,
-	"Job Offer": READ,
+	"Job Offer": {"read": 1, "write": 1, "create": 1},  # drafts and revises; only the System Manager approves
 	"Job Requisition": READ,
 	"Staffing Plan": READ,  # job validation checks the Staffing Plan, as it does for HR User
 	"Drop Reason": READ,

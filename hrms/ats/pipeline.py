@@ -109,16 +109,18 @@ def check_required_fields(doc, stage) -> None:
 		)
 
 
+STAGE_EMAILS = {"Offer Placed": "ATS Offer"}  # the e-mail a candidate gets on entering the stage
+
+
 def default_stage_rows() -> list[dict]:
-	return [
-		{
-			"stage_name": name,
-			"stage_type": stage_type,
-			"maps_to_status": status,
-			"visible_to_guests": visible,
-		}
-		for name, stage_type, status, visible in DEFAULT_STAGES
-	]
+	rows = []
+	for name, stage_type, status, visible in DEFAULT_STAGES:
+		row = {"stage_name": name, "stage_type": stage_type, "maps_to_status": status, "visible_to_guests": visible}
+		template = STAGE_EMAILS.get(name)
+		if template and frappe.db.exists("Email Template", template):
+			row["auto_email_template"] = template
+		rows.append(row)
+	return rows
 
 
 STAGE_COPY_FIELDS = (
@@ -279,6 +281,7 @@ def sync_stage_and_status(doc):
 		if doc.pipeline_stage not in by_name:
 			frappe.throw(_("Stage {0} is not part of this job's pipeline.").format(frappe.bold(doc.pipeline_stage)))
 		check_required_fields(doc, by_name[doc.pipeline_stage])
+		require_approved_offer(doc, by_name[doc.pipeline_stage])
 		stamp_stage_entry(doc, now)
 		doc.status = by_name[doc.pipeline_stage].maps_to_status or doc.status
 		remember_hold(doc, by_name.get(old_stage), by_name[doc.pipeline_stage])
@@ -287,6 +290,21 @@ def sync_stage_and_status(doc):
 
 	if doc.status != old_status and doc.status in RECONCILED_STATUSES:
 		reconcile_status(doc, stages, by_name)
+
+
+OFFER_PLACED_STAGE = "Offer Placed"
+
+
+def require_approved_offer(doc, stage) -> None:
+	"""A card enters Offer Placed only when the applicant has an approved (submitted) Job Offer, so the
+	approval cannot be skipped by dragging the card. Off while tests run, like the job-opening rule."""
+	if stage.stage_name != OFFER_PLACED_STAGE or frappe.flags.in_test or frappe.flags.get("ats_skip_offer_check"):
+		return
+	if not frappe.db.exists("Job Offer", {"job_applicant": doc.name, "docstatus": 1}):
+		frappe.throw(
+			_("{0} needs an approved Job Offer before it moves to Offer Placed.").format(frappe.bold(doc.name)),
+			title=_("Offer not approved"),
+		)
 
 
 def remember_hold(doc, old, new) -> None:

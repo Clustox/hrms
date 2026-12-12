@@ -24,6 +24,13 @@ def make_job(title: str, **kwargs):
 	return doc
 
 
+def skip_offer_check(test) -> None:
+	"""Tests of the older offer and stage writers move cards to Offer Placed without making an offer first,
+	so they switch the approved-offer check off for the length of the test."""
+	frappe.flags.ats_skip_offer_check = True
+	test.addCleanup(frappe.flags.pop, "ats_skip_offer_check", None)
+
+
 def make_template(name: str, stage_names: list[str]):
 	rows = [{"stage_name": n, "stage_type": "Active"} for n in stage_names]
 	rows.append({"stage_name": f"{name} Hired", "stage_type": "Hired"})
