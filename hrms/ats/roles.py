@@ -45,6 +45,9 @@ RECRUITER_PERMISSIONS = {
 	"Job Applicant Source": SELECT,
 	"Currency": SELECT,
 	"User": SELECT,
+	"Job Opening Template": READ,  # the Templates button on a new job
+	"Job Offer Term Template": READ,  # the offer form's term templates
+	"Terms and Conditions": SELECT,
 }
 
 GUEST_PERMISSIONS = {
