@@ -73,6 +73,13 @@ class TestLookupAccess(IntegrationTestCase):
 			with self.subTest(doctype=doctype):
 				self.assertFalse(frappe.has_permission(doctype, "write", user=user))
 
+	def test_the_applicant_source_name_ignores_the_employee_user_permission(self):
+		from hrms.ats.setup import ensure_applicants_ignore_employee_permission
+
+		ensure_applicants_ignore_employee_permission()
+		frappe.clear_cache(doctype="Job Applicant")
+		self.assertEqual(frappe.get_meta("Job Applicant").get_field("source_name").ignore_user_permissions, 1)
+
 	def test_the_requested_by_field_ignores_the_employee_user_permission(self):
 		self.assertEqual(frappe.get_meta("Job Requisition").get_field("requested_by").ignore_user_permissions, 1)
 

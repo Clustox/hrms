@@ -440,9 +440,28 @@ def apply_custom_fields(commit: bool = True):
 	"""after_migrate hook: create/update every ATS custom field."""
 	create_custom_fields(get_ats_custom_fields(), ignore_validate=True)
 	ensure_indexes()
+	ensure_applicants_ignore_employee_permission()
 	if commit:
 		frappe.db.commit()  # keep our changes even if a later after_migrate hook fails
 	frappe.clear_cache()
+
+
+def ensure_applicants_ignore_employee_permission():
+	"""Saving an Employee linked to a user limits that user to their own Employee record. Job Applicant's
+	Source Name (the referring employee) links to Employee, so HR and recruiters who are also employees
+	lost every applicant whose source is another employee. Their access to applicants is decided by role
+	and by the ATS record rules, not by which employee referred the candidate."""
+	frappe.make_property_setter(
+		{
+			"doctype": "Job Applicant",
+			"doctype_or_field": "DocField",
+			"fieldname": "source_name",
+			"property": "ignore_user_permissions",
+			"value": "1",
+			"property_type": "Check",
+		},
+		is_system_generated=False,
+	)
 
 
 def ensure_indexes():
