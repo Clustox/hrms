@@ -374,6 +374,9 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
 		"hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
+		# Clustox: a recent working day with a genuine check-in must never stay Absent
+		# (early/late/unlinked punches that the shift sweep above missed) -> flip to Present.
+		"hrms.absent_safety_net.reconcile_absent_with_checkins",
 	],
 	"daily": [
 		"hrms.controllers.employee_reminders.send_birthday_reminders",
