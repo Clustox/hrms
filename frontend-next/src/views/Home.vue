@@ -39,6 +39,7 @@
 						<span class="text-sm text-ink-soft">{{ shiftLine }}</span>
 					</div>
 					<button
+						v-if="canCheckinNow"
 						data-testid="checkin-btn"
 						class="h-[52px] px-5 rounded-button font-semibold text-[15px] flex items-center gap-2.5 active:scale-[0.97] transition-transform disabled:opacity-60"
 						:class="checkin.isCheckedIn.value ? 'border border-line-control bg-surface text-ink' : 'bg-accent text-white'"
@@ -47,6 +48,13 @@
 					>
 						{{ checkin.isCheckedIn.value ? "Check out" : "Check in" }}
 					</button>
+					<p
+						v-else-if="checkinNote"
+						data-testid="checkin-gate-note"
+						class="max-w-[260px] text-right text-xs text-ink-soft leading-snug"
+					>
+						{{ checkinNote }}
+					</p>
 				</div>
 				<div class="flex flex-col gap-2">
 					<ProgressBar :pct="progress.pct" tone="accent" />
@@ -124,6 +132,7 @@ import ApprovalInboxCard from "@/components/approvals/ApprovalInboxCard.vue"
 import { shiftProgress, fmtDuration, parseFrappeDateTime } from "@/utils/time"
 import { missedPunchDay as findMissedPunchDay, weekStart } from "@/utils/attendance"
 import { workingDaysBetween } from "@/utils/workingDays"
+import { canCheckin, checkinGateNote } from "@/utils/checkinGate"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
@@ -154,6 +163,13 @@ const leaveBalance = useResource({ url: "hrms.api.get_leave_balance_map", auto: 
 const approvals = useApprovals()
 const timesheet = useResource({ url: "hrms.api.get_attendance_timesheet" })
 const holidays = useResource({ url: "hrms.api.get_holidays_for_employee" })
+// Whether the app's manual Check-in/out is available today. Office attendance is
+// recorded by the biometric device; the portal button is only for an approved
+// work-from-home day (or the per-employee exemption). The server enforces this on
+// insert — this just gates the button so a blocked punch never gets attempted.
+const checkinGate = useResource({ url: "hrms.portal_checkin_guard.portal_checkin_status", auto: true })
+const canCheckinNow = computed(() => canCheckin(checkinGate.data.value))
+const checkinNote = computed(() => checkinGateNote(checkinGate.data.value))
 
 onMounted(() => {
 	mountProbe("home")

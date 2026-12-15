@@ -325,7 +325,13 @@ doc_events = {
 		],
 	},
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
-	"Employee Checkin": {"after_insert": "hrms.telemetry.on_employee_checkin"},
+	# before_insert gates self-service portal/PWA punches to approved-WFH days
+	# (office attendance comes from the biometric device). Keep this the ONLY
+	# "Employee Checkin" key -- dict last-key-wins silently drops duplicates.
+	"Employee Checkin": {
+		"before_insert": "hrms.portal_checkin_guard.guard_portal_checkin",
+		"after_insert": "hrms.telemetry.on_employee_checkin",
+	},
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
 	"Job Offer": {"on_submit": "hrms.telemetry.on_job_offer_submit"},
 	# Clustox: on an on-behalf ticket, point raised_by at the contact's email so
