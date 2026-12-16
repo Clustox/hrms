@@ -36,6 +36,7 @@ frappe.ui.form.on("Job Applicant", {
 		frm.events.add_pipeline_buttons(frm);
 		frm.events.add_guest_move_button(frm);
 		frm.events.get_interview_for_dashboard(frm);
+		frm.events.show_open_interviews(frm);
 
 		if (!frm.toolbar.page.wrapper.find(".prev-doc").length) {
 			frm.toolbar.make_navigation();
@@ -286,6 +287,68 @@ frappe.ui.form.on("Job Applicant", {
 		);
 	},
 
+	show_open_interviews: function (frm) {
+		// A scheduled interview is shown at the top of the profile with a way to move it, so nobody books a second one.
+		frm._open_interview_types = [];
+		if (frm.doc.__islocal) return;
+
+		frappe.xcall("hrms.hr.doctype.job_applicant.job_applicant.get_open_interviews", { job_applicant: frm.doc.name }).then((rows) => {
+			frm._open_interview_types = (rows || []).map((row) => row.interview_type);
+			frm.dashboard.clear_headline();
+			if (!rows || !rows.length) return;
+
+			const can_edit = frappe.model.can_write("Interview");
+			const html = rows
+				.map((row) => {
+					const when = `${frappe.datetime.str_to_user(row.scheduled_on)}, ${(row.from_time || "").slice(0, 5)} to ${(row.to_time || "").slice(0, 5)}`;
+					const who = (row.interviewers || []).length ? ` ${__("with")} ${frappe.utils.escape_html(row.interviewers.join(", "))}` : "";
+					const link = `<a href="/desk/interview/${encodeURIComponent(row.name)}">${frappe.utils.escape_html(row.name)}</a>`;
+					const move = can_edit
+						? ` <a class="ats-reschedule" data-name="${frappe.utils.escape_html(row.name)}" data-date="${row.scheduled_on}" data-from="${row.from_time}" data-to="${row.to_time}" style="cursor:pointer"><b>${__("Reschedule")}</b></a>`
+						: "";
+					return `<div>${__("Interview scheduled")}: <b>${frappe.utils.escape_html(row.interview_type)}</b>, ${when}${who} (${link}).${move}</div>`;
+				})
+				.join("");
+			frm.dashboard.set_headline_alert(html, "blue");
+			frm.dashboard.wrapper.find(".ats-reschedule").on("click", (e) => {
+				const el = $(e.currentTarget);
+				frm.events.show_applicant_reschedule_dialog(frm, el.data("name"), el.data("date"), el.data("from"), el.data("to"));
+			});
+		});
+	},
+
+	show_applicant_reschedule_dialog: function (frm, interview, scheduled_on, from_time, to_time) {
+		const d = new frappe.ui.Dialog({
+			title: __("Reschedule Interview"),
+			fields: [
+				{ label: __("Date"), fieldname: "scheduled_on", fieldtype: "Date", reqd: 1, default: scheduled_on },
+				{ label: __("From"), fieldname: "from_time", fieldtype: "Time", reqd: 1, default: from_time },
+				{ label: __("To"), fieldname: "to_time", fieldtype: "Time", reqd: 1, default: to_time },
+			],
+			primary_action_label: __("Reschedule"),
+			primary_action(values) {
+				if (values.to_time <= values.from_time) {
+					return frappe.msgprint(__("The end time must be after the start time."));
+				}
+				d.get_primary_btn().prop("disabled", true);
+				frappe
+					.xcall("hrms.hr.doctype.job_applicant.job_applicant.reschedule_interview", {
+						interview,
+						scheduled_on: values.scheduled_on,
+						from_time: values.from_time,
+						to_time: values.to_time,
+					})
+					.then(() => {
+						d.hide();
+						frm.events.show_open_interviews(frm);
+						frm.events.get_interview_for_dashboard(frm);
+					})
+					.catch(() => d.get_primary_btn().prop("disabled", false));
+			},
+		});
+		d.show();
+	},
+
 	get_interview_for_dashboard: function (frm) {
 		if (frm.doc.__islocal) return;
 
@@ -398,9 +461,13 @@ frappe.ui.form.on("Job Applicant", {
 					options: "Interview Type",
 					reqd: 1,
 					get_query: () => ({
-						filters: frm.doc.designation
-							? [["designation", "in", [frm.doc.designation, ""]]]
-							: [],
+						filters: [
+							...(frm.doc.designation ? [["designation", "in", [frm.doc.designation, ""]]] : []),
+							// a type that already has an interview waiting is rescheduled, not booked again
+							...(frm._open_interview_types && frm._open_interview_types.length
+								? [["name", "not in", frm._open_interview_types]]
+								: []),
+						],
 					}),
 					onchange() {
 						const interview_type = d.get_value("interview_type");
@@ -515,6 +582,7 @@ frappe.ui.form.on("Job Applicant", {
 				if (values.interview_mode === "Onsite" && !(values.interview_location || "").trim()) {
 					return frappe.msgprint(__("Say where the onsite interview takes place."));
 				}
+				d.get_primary_btn().prop("disabled", true); // one click, one interview
 				frappe.call({
 					method: "hrms.hr.doctype.job_applicant.job_applicant.schedule_interview",
 					args: {
@@ -536,7 +604,13 @@ frappe.ui.form.on("Job Applicant", {
 							});
 							d.hide();
 							frm.events.get_interview_for_dashboard(frm);
+							frm.events.show_open_interviews(frm);
+						} else {
+							d.get_primary_btn().prop("disabled", false);
 						}
+					},
+					error() {
+						d.get_primary_btn().prop("disabled", false);
 					},
 				});
 			},

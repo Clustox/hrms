@@ -60,6 +60,9 @@ class TestInterviewMode(IntegrationTestCase):
 		self.type = frappe.get_all("Interview Type", pluck="name", limit=1)[0]
 
 	def schedule(self, **kwargs):
+		# these tests compare ways of scheduling the same interview, so the one booked before is set aside:
+		# a second open interview of a type is refused (see test_interview_scheduling)
+		frappe.db.set_value("Interview", {"job_applicant": self.applicant.name}, "status", "Cancelled")
 		return schedule_interview(
 			self.applicant.name,
 			self.type,
