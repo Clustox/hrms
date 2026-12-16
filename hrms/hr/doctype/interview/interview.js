@@ -67,6 +67,10 @@ frappe.ui.form.on("Interview", {
 	add_custom_buttons: async function (frm) {
 		if (frm.doc.docstatus === 2 || frm.doc.__islocal) return;
 
+		if (frm.doc.resume_link) {
+			frm.add_custom_button(__("View Resume"), () => window.open(frm.doc.resume_link, "_blank", "noopener"));
+		}
+
 		if (frm.doc.status === "Pending" && frm.perm[0] && frm.perm[0].write) {
 			frm.add_custom_button(
 				__("Reschedule Interview"),

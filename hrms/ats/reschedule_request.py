@@ -15,14 +15,18 @@ from hrms.ats.email_layout import button, details, layout, paragraph, small
 
 @frappe.whitelist()
 def request_reschedule(interview: str, reason: str, preferred_time: str | None = None) -> None:
-	reason = (reason or "").strip()
-	if not reason:
-		frappe.throw(_("Please give a reason for the reschedule request."))
-
 	doc = frappe.get_doc("Interview", interview)
 	doc.check_permission("read")
 	if frappe.session.user not in {r.interviewer for r in doc.interview_details}:
 		frappe.throw(_("Only an interviewer on this interview can ask to reschedule it."), frappe.PermissionError)
+	send_reschedule_request(doc, reason, preferred_time)
+
+
+def send_reschedule_request(doc, reason: str, preferred_time: str | None = None) -> None:
+	"""Record the request on the interview and tell the recruiter. The caller has checked the user is an interviewer on it."""
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("Please give a reason for the reschedule request."))
 	if doc.docstatus == 2 or doc.status != "Pending":
 		frappe.throw(_("Only a pending interview can be rescheduled."))
 
