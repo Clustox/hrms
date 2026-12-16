@@ -136,12 +136,7 @@ class TestInterviewerPortal(IntegrationTestCase):
 		self.assertTrue(any("I have a clash" in c for c in comments))
 		self.assertRaises(frappe.ValidationError, portal.request_another_time, self.today_interview, "  ")
 
-	def test_the_link_in_the_e_mail_suits_the_person(self):
-		self.assertIn("/desk/interview/", portal.portal_link(self.me, self.today_interview))  # no employee record: the desk
-		employee = frappe.get_doc(
-			{"doctype": "Employee", "first_name": "Portal", "company": frappe.db.get_value("Company", {}, "name"), "status": "Active",
-			 "date_of_joining": "2026-01-01", "gender": "Male", "date_of_birth": "1995-01-01", "user_id": self.me}
-		)
-		employee.flags.ignore_mandatory = True
-		employee.insert()
-		self.assertIn(f"/hrms/interviews/{self.today_interview}", portal.portal_link(self.me, self.today_interview))
+	def test_the_link_in_the_e_mail_is_always_the_portal(self):
+		link = portal.portal_link(self.me, self.today_interview)
+		self.assertIn(f"/hrms/interviews/{self.today_interview}", link)
+		self.assertNotIn("/desk/", link)

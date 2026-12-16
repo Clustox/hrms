@@ -216,7 +216,5 @@ def request_another_time(interview: str, reason: str, preferred_time: str | None
 
 
 def portal_link(user: str, interview: str) -> str:
-	"""Where an interviewer opens the interview: the portal for staff with an employee record, the desk otherwise."""
-	if frappe.db.exists("Employee", {"user_id": user, "status": "Active"}):
-		return frappe.utils.get_url(f"/hrms/interviews/{interview}")
-	return frappe.utils.get_url_to_form("Interview", interview)
+	"""Where an interviewer opens the interview: always the portal, as staff have no desk access."""
+	return frappe.utils.get_url(f"/hrms/interviews/{interview}")
