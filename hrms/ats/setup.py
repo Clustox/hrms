@@ -576,10 +576,14 @@ def set_job_list_view_settings():
 		if width:
 			column["width"] = width
 		columns.append(column)
-	doc = (
-		frappe.get_doc("List View Settings", "Job Opening")
-		if frappe.db.exists("List View Settings", "Job Opening")
-		else frappe.get_doc({"doctype": "List View Settings", "name": "Job Opening"})
-	)
-	doc.fields = json.dumps(columns)
-	doc.save(ignore_permissions=True) if not doc.is_new() else doc.insert(ignore_permissions=True)
+	fields = json.dumps(columns)
+	if frappe.db.exists("List View Settings", "Job Opening"):
+		doc = frappe.get_doc("List View Settings", "Job Opening")
+		doc.fields = fields
+		doc.save(ignore_permissions=True)
+	else:
+		# A dict-built doc keeps its name but isn't flagged local, so is_new() is
+		# False and save() would try to load a row that doesn't exist yet. Insert it.
+		frappe.get_doc({"doctype": "List View Settings", "name": "Job Opening", "fields": fields}).insert(
+			ignore_permissions=True
+		)
