@@ -25,6 +25,30 @@ export function parseFrappeDateTime(s) {
 	return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0))
 }
 
+const _WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const _MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+// Human-readable preview of a missed-punch request: "Check-out · Wed 16 Dec · 12:20 AM".
+// `date` is "YYYY-MM-DD"; `time` is the 24-hour "HH:MM" or "HH:MM:SS" that <input type="time">
+// returns. Returns "" until both are present or if either is out of range. The point is to
+// surface AM/PM explicitly as the user picks a time, so the 12-hour midnight trap (entering a
+// just-after-midnight overnight check-out — 12:20 AM — as 12:20 PM) is caught before submit.
+// Built from fixed weekday/month arrays and component parsing (no locale, Safari-safe).
+export function punchPreview(date, time, logType) {
+	const dm = String(date || "").match(/^(\d{4})-(\d{2})-(\d{2})$/)
+	const tm = String(time || "").match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)
+	if (!dm || !tm) return ""
+	const h = +tm[1]
+	const min = tm[2]
+	if (h > 23 || +min > 59) return ""
+	const d = new Date(+dm[1], +dm[2] - 1, +dm[3])
+	if (Number.isNaN(d.getTime())) return ""
+	const ap = h < 12 ? "AM" : "PM"
+	const h12 = h % 12 || 12
+	const when = `${_WD[d.getDay()]} ${+dm[3]} ${_MON[+dm[2] - 1]} · ${h12}:${min} ${ap}`
+	return logType ? `${logType} · ${when}` : when
+}
+
 export function shiftProgress(elapsedSec, targetSec) {
 	const target = targetSec || 1
 	const pct = Math.max(0, Math.min(100, (Number(elapsedSec || 0) / target) * 100))

@@ -23,6 +23,10 @@
 			</label>
 		</div>
 
+		<p v-if="preview" data-testid="punch-preview" class="-mt-1 text-sm text-ink-soft">
+			Requesting: <span class="font-medium text-ink">{{ preview }}</span>
+		</p>
+
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Reason</span>
 			<textarea v-model="explanation" rows="3" data-testid="punch-reason" placeholder="Why was the punch missed?" class="p-3 rounded-control border border-line-control bg-surface text-sm" />
@@ -37,6 +41,7 @@ import { ref, computed } from "vue"
 import { useSessionStore } from "@/stores/session"
 import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
+import { punchPreview } from "@/utils/time"
 import Button from "@/components/ui/Button.vue"
 
 const emit = defineEmits(["submitted"])
@@ -49,6 +54,9 @@ const explanation = ref("")
 const pending = ref(false)
 
 const canSubmit = computed(() => !pending.value && date.value && logType.value && time.value && explanation.value.trim())
+// Live, human-readable echo of the punch being requested, with AM/PM spelled out so a
+// midnight-vs-noon slip on an overnight check-out is visible before submitting.
+const preview = computed(() => punchPreview(date.value, time.value, logType.value))
 
 async function submit() {
 	if (!canSubmit.value) return
