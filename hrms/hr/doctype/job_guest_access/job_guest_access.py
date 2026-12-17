@@ -21,6 +21,7 @@ class JobGuestAccess(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		auto_granted: DF.Check
 		can_move_stages: DF.Check
 		can_view_salary: DF.Check
 		expires_on: DF.Date | None
@@ -35,7 +36,7 @@ class JobGuestAccess(Document):
 	def validate(self):
 		if self.user in ("Administrator", "Guest"):
 			frappe.throw(_("{0} cannot be given guest access.").format(frappe.bold(self.user)))
-		if not can_grant_for_job(self.job_opening):
+		if not self.flags.auto_grant and not can_grant_for_job(self.job_opening):
 			frappe.throw(
 				_("Only an administrator, an HR Manager or the job owner can share this job."),
 				frappe.PermissionError,

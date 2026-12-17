@@ -152,6 +152,17 @@ def get_availability(interviewers: str | list, scheduled_on: str, interview: str
 
 
 @frappe.whitelist()
+def check_slot(interviewers: str | list, scheduled_on: str, from_time: str, to_time: str) -> dict:
+	"""For the schedule dialog: who is busy at that time (their other interviews, their Frappe calendar and
+	their Google Calendar), and whether Google Calendar is connected at all."""
+	frappe.has_permission("Interview", "create", throw=True)
+	return {
+		"busy": check_interviewers_free(interviewers, scheduled_on, from_time, to_time),
+		"google_connected": bool(google_calendar_for(frappe.session.user)),
+	}
+
+
+@frappe.whitelist()
 def check_interviewers_free(interviewers: str | list, scheduled_on: str, from_time: str, to_time: str, interview: str | None = None) -> dict:
 	"""For the schedule dialog: who is busy at that time."""
 	import json
@@ -203,20 +214,66 @@ def sync_interview_event(interview, method=None) -> None:
 		event.update({"event_type": "Private", "reference_doctype": "Interview", "reference_docname": interview.name})
 		calendar = google_calendar_for(frappe.session.user)
 		if calendar:
-			event.update({"sync_with_google_calendar": 1, "google_calendar": calendar, "add_video_conferencing": 1})
+			event.update(calendar_flags(interview, calendar))
 
 	event.update(
 		{
 			"subject": f"Interview: {interview.interview_type} - {applicant_name}",
 			"starts_on": starts_on,
 			"ends_on": ends_on,
-			"description": interview.job_opening or "",
+			"description": event_description(interview),
 		}
 	)
 	event.set("event_participants", participants(interview))
 	event.flags.ignore_permissions = True
 	event.flags.ats_from_interview = True  # so follow_event_time does not echo this back
 	event.save() if name else event.insert()
+	if not name:
+		finish_new_interview_event(interview, event.name)
+
+
+def is_online(interview) -> bool:
+	"""Interviews made before the mode existed count as online."""
+	return (interview.get("interview_mode") or "Online") == "Online"
+
+
+def calendar_flags(interview, calendar: str) -> dict:
+	"""Book the slot in the recruiter's Google Calendar, and ask for a Meet link only when the interview is online."""
+	return {"sync_with_google_calendar": 1, "google_calendar": calendar, "add_video_conferencing": 1 if is_online(interview) else 0}
+
+
+def event_description(interview) -> str:
+	lines = [interview.job_opening or ""]
+	if not is_online(interview) and interview.get("interview_location"):
+		lines.append(f"Location: {interview.interview_location}")
+	return chr(10).join(line for line in lines if line)
+
+
+def copy_meet_link(interview, event_name: str) -> str:
+	"""Keep the Meet link Google made on the interview, so the e-mails and the form show it."""
+	if not is_online(interview):
+		return ""
+	if not interview.get("meeting_link"):
+		link = frappe.db.get_value("Event", event_name, "google_meet_link")
+		if link:
+			interview.db_set("meeting_link", link, update_modified=False)
+			interview.meeting_link = link
+	return interview.get("meeting_link") or ""
+
+
+def finish_new_interview_event(interview, event_name: str) -> None:
+	"""The calendar slot exists and Google has made the Meet link: now tell the candidate and the
+	interviewers, so the messages carry the link."""
+	link = copy_meet_link(interview, event_name)
+	if is_online(interview) and not link and not (frappe.flags.in_test or frappe.flags.in_import or frappe.flags.in_migrate):
+		frappe.msgprint(
+			frappe._("No Google Meet link was created, because your Google Calendar is not connected. Paste a link in Meeting Link on the interview."),
+			indicator="orange",
+			alert=True,
+		)
+	from hrms.ats.interview_invite import send_invitation
+
+	send_invitation(interview)
 
 
 def delete_interview_event(interview) -> None:

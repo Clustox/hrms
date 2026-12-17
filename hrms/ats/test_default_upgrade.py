@@ -70,8 +70,9 @@ class TestDefaultPipelineUpgrade(IntegrationTestCase):
 	def test_new_jobs_already_have_the_new_default(self):
 		job = make_job("_Test Upgrade D").insert()
 		names = [r.stage_name for r in stage_rows(job.name)]
-		self.assertEqual(names[7:], ["Ready to Offer", "Offer Placed", "Offer Accepted", "Hired", "On Hold"])
-		self.assertFalse([n for n in names if "Reject" in n])  # rejected people are dropped with a reason instead
+		self.assertEqual(len(names), 15)
+		self.assertEqual(names[9:], ["Ready to Offer", "Offer Placed", "Offer Accepted", "Offer Rejected", "On Hold", "Onboarding"])
+		self.assertIn("Offer Rejected", names)
 		self.assertEqual(upgrade_default_pipeline(), 0)
 
 

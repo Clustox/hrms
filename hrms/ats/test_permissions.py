@@ -259,8 +259,14 @@ class TestInterviews(GuestFixture):
 		self.assertTrue(can_read(self.guest, "Interview", mine))
 		self.assertFalse(can_read(self.guest, "Interview", someone_elses))
 
-	def test_an_interview_in_an_unshared_job_is_hidden_even_if_assigned(self):
+	def test_assigning_a_guest_shares_the_interviews_job_with_them(self):
+		# being assigned as an interviewer shares the job automatically (see interviewer_access.py)
 		other = make_interview(self.other_job, self.job_b.name, self.guest)
+		self.assertEqual(names(self.guest, "Interview"), [other])
+		self.assertTrue(can_read(self.guest, "Interview", other))
+
+	def test_an_interview_in_an_unshared_job_is_hidden_when_not_assigned(self):
+		other = make_interview(self.other_job, self.job_b.name, "Administrator")
 		self.assertEqual(names(self.guest, "Interview"), [])
 		self.assertFalse(can_read(self.guest, "Interview", other))
 

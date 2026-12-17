@@ -7,7 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from hrms.ats.pipeline import set_applicant_status
-from hrms.ats.test_pipeline import make_job
+from hrms.ats.test_pipeline import make_job, skip_offer_check
 from hrms.ats.test_stage_logic import history, move_stage, new_applicant
 from hrms.hr.doctype.job_offer.job_offer import update_job_applicant
 from hrms.overrides.employee_master import update_job_applicant_and_offer
@@ -23,6 +23,9 @@ def job_requiring_phone_at(stage, title):
 
 
 class TestJobOfferWriter(IntegrationTestCase):
+	def setUp(self):
+		skip_offer_check(self)
+
 	def test_accepted_offer_moves_to_the_hired_stage(self):
 		job = make_job("_Test Offer Accepted").insert()
 		name = new_applicant(job, "offer.accept@example.com").name
@@ -71,7 +74,7 @@ class TestEmployeeHookWriter(IntegrationTestCase):
 		move_stage(name, "Final Interview")
 		update_job_applicant_and_offer(SimpleNamespace(job_applicant=name))
 		doc = frappe.get_doc("Job Applicant", name)
-		self.assertEqual((doc.pipeline_stage, doc.status), ("Hired", "Accepted"))
+		self.assertEqual((doc.pipeline_stage, doc.status), ("Onboarding", "Accepted"))
 		self.assertEqual(history(name)[-1], ("Final Interview", "Onboarding"))
 
 	def test_hook_without_an_applicant_does_nothing(self):
@@ -103,6 +106,7 @@ class TestSetApplicantStatus(IntegrationTestCase):
 
 class TestHiredAndOnHoldStages(IntegrationTestCase):
 	def setUp(self):
+		skip_offer_check(self)
 		self.job = make_job("_Test Hired Hold").insert()
 
 	def test_offer_accepted_then_employee_created_ends_in_hired(self):
@@ -134,11 +138,12 @@ class TestHiredAndOnHoldStages(IntegrationTestCase):
 	def test_hired_stage_counts_as_accepted(self):
 		name = new_applicant(self.job, "hired.status@example.com").name
 		doc = move_stage(name, "Onboarding")
-		self.assertEqual((doc.pipeline_stage, doc.status), ("Hired", "Accepted"))
+		self.assertEqual((doc.pipeline_stage, doc.status), ("Onboarding", "Accepted"))
 
 
 class TestHoldAndDocumentStages(IntegrationTestCase):
 	def setUp(self):
+		skip_offer_check(self)
 		self.job = make_job("_Test Hold Back").insert()
 
 	def test_default_stages_follow_the_document(self):

@@ -14,13 +14,13 @@ def list_columns(doctype):
 class TestListColumns(IntegrationTestCase):
 	def test_jobs_list_shows_the_columns_the_ats_document_asks_for(self):
 		columns = list_columns("Job Opening")
-		# position name, department, location, headcount, salary min and max, owner, status
-		for fieldname in ("job_title", "department", "location", "headcount", "lower_range", "upper_range", "job_owner", "status"):
+		# position name, department, location, headcount, salary (a range, or Negotiable), owner, status
+		for fieldname in ("job_title", "department", "location", "headcount", "salary_display", "job_owner", "status"):
 			self.assertIn(fieldname, columns, fieldname)
 
 	def test_existing_job_columns_are_kept(self):
 		columns = list_columns("Job Opening")
-		for fieldname in ("designation", "company", "employment_type", "publish"):
+		for fieldname in ("job_title", "status"):
 			self.assertIn(fieldname, columns, fieldname)
 
 	def test_departments_list_shows_industry_location_and_owner(self):

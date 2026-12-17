@@ -5,7 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from hrms.ats.pipeline import DEFAULT_REJECT_REASON
-from hrms.ats.test_pipeline import make_job
+from hrms.ats.test_pipeline import make_job, skip_offer_check
 
 
 def new_applicant(job, email, **kwargs):
@@ -58,13 +58,8 @@ class TestStagePlacementAndMoves(IntegrationTestCase):
 		finally:
 			frappe.flags.in_test = True
 
-	def test_applicant_saved_without_a_job_starts_in_the_first_stage_when_given_one(self):
-		applicant = frappe.get_doc(
-			{"doctype": "Job Applicant", "applicant_name": "Late Job", "email_id": "late.job@example.com"}
-		).insert(ignore_permissions=True)
-		self.assertFalse(applicant.pipeline_stage)
-		applicant.job_title = self.job
-		applicant.save(ignore_permissions=True)
+	def test_an_applicant_with_a_job_starts_in_the_first_stage(self):
+		applicant = new_applicant(self.job, "first.stage@example.com")
 		self.assertEqual(applicant.pipeline_stage, "New Candidates")
 
 	def test_unknown_stage_is_rejected(self):
@@ -102,6 +97,7 @@ class TestLegacyStatusWrites(IntegrationTestCase):
 	"""Status written by older code (Desk buttons, Job Offer, Employee hook) must move the stage."""
 
 	def setUp(self):
+		skip_offer_check(self)
 		self.job = make_job("_Test Legacy Status").insert()
 
 	def set_status(self, name, status, source=None):

@@ -11,6 +11,7 @@
   "can_move_stages",
   "can_view_salary",
   "expires_on",
+  "auto_granted",
   "history_section",
   "granted_by",
   "granted_on",
@@ -58,6 +59,15 @@
    "fieldtype": "Date",
    "in_list_view": 1,
    "label": "Access Expires On"
+  },
+  {
+   "default": "0",
+   "description": "Made automatically when the user was assigned as an interviewer. It ends with their last open interview.",
+   "fieldname": "auto_granted",
+   "fieldtype": "Check",
+   "label": "Granted Automatically",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "history_section",
