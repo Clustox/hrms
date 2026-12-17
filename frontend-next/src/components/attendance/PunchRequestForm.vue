@@ -6,7 +6,7 @@
 
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Date</span>
-			<input v-model="date" type="date" data-testid="punch-date" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+			<DatePicker v-model="date" testid="punch-date" label="Punch date" />
 		</label>
 
 		<div class="grid grid-cols-2 gap-3">
@@ -19,7 +19,7 @@
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">Time</span>
-				<input v-model="time" type="time" step="1" data-testid="punch-time" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<TimePicker v-model="time" testid="punch-time" />
 			</label>
 		</div>
 
@@ -43,6 +43,8 @@ import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
 import { punchPreview } from "@/utils/time"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
+import TimePicker from "@/components/ui/TimePicker.vue"
 
 const emit = defineEmits(["submitted"])
 const session = useSessionStore()

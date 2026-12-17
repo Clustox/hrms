@@ -11,11 +11,11 @@
 		<div class="grid grid-cols-2 gap-3">
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">From</span>
-				<input v-model="from" type="date" data-testid="req-from" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="from" testid="req-from" label="From date" />
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">To</span>
-				<input v-model="to" type="date" data-testid="req-to" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="to" testid="req-to" :min="from" label="To date" />
 			</label>
 		</div>
 
@@ -42,6 +42,7 @@ import { call } from "@/data/call"
 import { wfhApprovers } from "@/data/approvers"
 import { toastBus } from "@/data/toastBus"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
 import ApproverNote from "@/components/doc/ApproverNote.vue"
 
 const props = defineProps({

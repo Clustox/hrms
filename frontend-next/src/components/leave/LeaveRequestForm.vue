@@ -10,11 +10,11 @@
 		<div class="grid grid-cols-2 gap-3">
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">From</span>
-				<input v-model="from" type="date" data-testid="leave-from" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="from" testid="leave-from" label="From date" />
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">To</span>
-				<input v-model="to" type="date" data-testid="leave-to" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="to" testid="leave-to" :min="from" label="To date" />
 			</label>
 		</div>
 
@@ -86,6 +86,7 @@ import { attachFileToDoc } from "@/data/files"
 import { toastBus } from "@/data/toastBus"
 import { leaveRequestSummary } from "@/utils/leave"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
 import ApproverNote from "@/components/doc/ApproverNote.vue"
 
 const props = defineProps({

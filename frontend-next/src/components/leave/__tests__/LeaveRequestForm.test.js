@@ -46,6 +46,11 @@ beforeEach(() => {
 	routeCall()
 })
 
+async function setPick(w, testid, value) {
+	w.findComponent(`[data-testid="${testid}"]`).vm.$emit("update:modelValue", value)
+	await w.vm.$nextTick()
+}
+
 describe("LeaveRequestForm", () => {
 	it("shows the resolved leave approver name to the employee", async () => {
 		const w = mountForm()
@@ -70,8 +75,8 @@ describe("LeaveRequestForm", () => {
 		const w = mountForm(10)
 		await flushPromises()
 		await w.find('[data-testid="leave-approver"]').setValue("hr@x.com")
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await setPick(w, "leave-from", "2026-12-07")
+		await setPick(w, "leave-to", "2026-12-08")
 		await flushPromises()
 		await w.find("form").trigger("submit.prevent")
 		await flushPromises()
@@ -83,8 +88,8 @@ describe("LeaveRequestForm", () => {
 		const w = mountForm(10, { "Sick Leave": { balance_leaves: 10, allocated_leaves: 10 } })
 		await flushPromises()
 		await w.find('[data-testid="leave-type"]').setValue("Sick Leave")
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07") // Mon
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-09") // Wed -> 3 days
+		await setPick(w, "leave-from", "2026-12-07") // Mon
+		await setPick(w, "leave-to", "2026-12-09") // Wed -> 3 days
 		await flushPromises()
 		expect(w.find('[data-testid="attachment-required"]').exists()).toBe(true)
 		expect(w.find('[data-testid="leave-submit"]').attributes("disabled")).toBeDefined()
@@ -96,8 +101,8 @@ describe("LeaveRequestForm", () => {
 	it("uploads the attached file against the new application after insert", async () => {
 		const w = mountForm(10)
 		await flushPromises()
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await setPick(w, "leave-from", "2026-12-07")
+		await setPick(w, "leave-to", "2026-12-08")
 		await flushPromises()
 		await attachFile(w, new File(["x"], "doc.pdf", { type: "application/pdf" }))
 		await w.find("form").trigger("submit.prevent")
@@ -117,8 +122,8 @@ describe("LeaveRequestForm", () => {
 		})
 		const w = mountForm(10)
 		await flushPromises()
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await setPick(w, "leave-from", "2026-12-07")
+		await setPick(w, "leave-to", "2026-12-08")
 		await flushPromises()
 		expect(w.find('[data-testid="leave-submit"]').attributes("disabled")).toBeDefined()
 	})
@@ -127,8 +132,8 @@ describe("LeaveRequestForm", () => {
 		attachFileToDoc.mockRejectedValueOnce(new Error("mime rejected"))
 		const w = mountForm(10)
 		await flushPromises()
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await setPick(w, "leave-from", "2026-12-07")
+		await setPick(w, "leave-to", "2026-12-08")
 		await flushPromises()
 		await attachFile(w, new File(["x"], "doc.pdf", { type: "application/pdf" }))
 		await w.find("form").trigger("submit.prevent")
@@ -141,8 +146,8 @@ describe("LeaveRequestForm", () => {
 	it("blocks submit when the request exceeds the balance", async () => {
 		const w = mountForm(1)
 		await flushPromises()
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07") // Mon
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-11") // Fri -> 5 working days
+		await setPick(w, "leave-from", "2026-12-07") // Mon
+		await setPick(w, "leave-to", "2026-12-11") // Fri -> 5 working days
 		await flushPromises()
 		expect(w.find('[data-testid="leave-submit"]').attributes("disabled")).toBeDefined()
 	})
@@ -150,8 +155,8 @@ describe("LeaveRequestForm", () => {
 	it("submits a Leave Application with the approver and no half_day_date when half day is off", async () => {
 		const w = mountForm(10)
 		await flushPromises()
-		await w.find('[data-testid="leave-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="leave-to"]').setValue("2026-12-08")
+		await setPick(w, "leave-from", "2026-12-07")
+		await setPick(w, "leave-to", "2026-12-08")
 		await flushPromises()
 		await w.find("form").trigger("submit.prevent")
 		await flushPromises()

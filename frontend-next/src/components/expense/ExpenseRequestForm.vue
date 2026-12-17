@@ -16,7 +16,7 @@
 		</label>
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Date</span>
-			<input v-model="date" type="date" data-testid="exp-date" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+			<DatePicker v-model="date" testid="exp-date" label="Expense date" />
 		</label>
 
 		<!-- Approver: pick who approves the claim (defaulting to the assigned one). -->
@@ -47,6 +47,7 @@ import { expenseApprover as resolveExpenseApprover } from "@/data/approvers"
 import { attachFileToDoc } from "@/data/files"
 import { toastBus } from "@/data/toastBus"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
 import ApproverNote from "@/components/doc/ApproverNote.vue"
 
 const props = defineProps({
