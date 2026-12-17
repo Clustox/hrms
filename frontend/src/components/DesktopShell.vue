@@ -52,6 +52,24 @@
 				/>
 				{{ __("Job Requisition") }}
 			</router-link>
+
+			<router-link
+				v-if="isInterviewer.data"
+				to="/interviews"
+				class="flex items-center gap-3 rounded-[11px] px-3 py-2.5 text-[14.5px] transition-colors duration-200 ease-air"
+				:class="
+					route.path.startsWith('/interviews')
+						? 'bg-air-surface-2 font-semibold text-air-ink'
+						: 'font-medium text-air-ink-2 hover:bg-air-surface-2'
+				"
+			>
+				<FeatherIcon
+					name="video"
+					class="h-[19px] w-[19px] shrink-0"
+					:class="route.path.startsWith('/interviews') ? 'text-air-blue' : 'text-air-muted'"
+				/>
+				{{ __("Interviews") }}
+			</router-link>
 		</nav>
 
 		<router-link
@@ -124,7 +142,7 @@
 <script setup>
 import { computed, inject } from "vue"
 import { useRoute } from "vue-router"
-import { Avatar, FeatherIcon } from "frappe-ui"
+import { Avatar, FeatherIcon, createResource } from "frappe-ui"
 
 import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
 import { getNavItems } from "@/config/navItems"
@@ -144,6 +162,9 @@ const navItems = getNavItems(__)
 function isActive(item) {
 	return route.path === item.route || route.path.startsWith(item.route + "/")
 }
+
+// The Interviews tab is for people who are an interviewer on at least one interview.
+const isInterviewer = createResource({ url: "hrms.ats.interviewer_portal.is_interviewer", cache: "hrms:is_interviewer", auto: true })
 
 const canRequestJobRequisition = computed(() =>
 	Boolean(user.data?.roles?.includes("Requisition Requester")),

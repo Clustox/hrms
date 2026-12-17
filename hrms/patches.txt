@@ -72,3 +72,4 @@ hrms.patches.v16_0.remove_ats_rejected_stages #2026-11-12
 hrms.patches.v16_0.refresh_ats_board_card_fields #2026-11-12
 hrms.patches.v16_0.upgrade_ats_pipeline_to_document #2026-11-25
 hrms.patches.v16_0.create_job_requisition_approval
+hrms.patches.v16_0.fill_interview_resume_links #2026-12-16

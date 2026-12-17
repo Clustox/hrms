@@ -12,7 +12,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate, validate_email_address
 
-from hrms.ats.roles import GUEST, SALARY_VIEWER, STAFF_ROLES
+from hrms.ats.roles import GUEST, SALARY_VIEWER
 
 ADMIN_ROLES = ("System Manager", "HR Manager")
 
@@ -59,6 +59,9 @@ def sync_guest_roles(user: str) -> None:
 	sync_guest_workspace(user)
 
 
+# roles a guest-only user may hold: any other role means they are also staff or an employee
+GUEST_ONLY_ROLES = {GUEST, SALARY_VIEWER, "Desk User"}
+
 # the only parts of the Desk a guest gets: the recruitment screens
 ALLOWED_GUEST_MODULES = ("HR", "Recruitment")
 
@@ -69,14 +72,15 @@ def guest_blocked_modules() -> set[str]:
 
 def sync_guest_workspace(user: str) -> None:
 	"""A guest-only user gets a menu of the recruitment screens and nothing else: every other module
-	is blocked for them. Staff, and users who keep other roles, are left exactly as they were; the
-	blocks are removed again only when they are the ones set here."""
+	is blocked for them. Staff, and users who hold any other role (an employee who also interviews,
+	for example), are left exactly as they were; the blocks are removed again only when they are the
+	ones set here."""
 	doc = frappe.get_doc("User", user)
 	roles = {r.role for r in doc.roles}
 	blocked = {b.module for b in doc.block_modules}
 	ours = guest_blocked_modules()
 
-	if GUEST in roles and not (set(STAFF_ROLES) & roles):
+	if GUEST in roles and not (roles - GUEST_ONLY_ROLES):
 		if blocked != ours:
 			doc.set("block_modules", [{"module": m} for m in sorted(ours)])
 			doc.flags.ignore_permissions = True
