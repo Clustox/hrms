@@ -388,8 +388,11 @@ doc_events = {
 	"Salary Structure": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Job Opening": {
 		"after_insert": "hrms.telemetry.on_milestone_insert",
+		# ATS: hiring again for the same title gets a numbered web route instead of an error
+		"before_validate": "hrms.ats.job_route.note_typed_route",
 		# ATS: give every job its pipeline stages (copied from a template)
 		"validate": [
+			"hrms.ats.job_route.make_route_unique",
 			"hrms.ats.pipeline.setup_job_pipeline",
 			"hrms.ats.pipeline.guard_stage_changes",
 			"hrms.ats.job_list.set_salary_display",
