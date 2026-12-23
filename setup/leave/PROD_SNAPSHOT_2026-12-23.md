@@ -55,8 +55,22 @@ Not relevant to renewal (different leave types, left untouched): 127 Religious (
 Email safety: send_leave_notification stayed/restored to 1; ZERO Leave Allocation
 emails queued during the run (mute worked).
 
+## Jan-1 Annual job — ARMED
+- Scheduled Job Type `h8bn2vhb9i`, method `hrms.renewal_2027.scheduled_run`,
+  Cron `0 1 1 1 *` (01:00 on 1 Jan, Asia/Karachi), create_log=1, stopped=0.
+- scheduled_run is Annual-only, date-guarded (no-op before 2027) and idempotent.
+- Verified today: running it now prints "before 2027 — skipping".
+- Jan-1 check: Scheduled Job Log for the job + Error Log title "renewal_2027_scheduled"
+  (logs the created/skipped/failed summary). Expected: 107 Annual allocations.
+- After it runs cleanly, delete the Scheduled Job Type (or set stopped=1).
+
+## Source control
+- Committed on branch `feat/leave-renewal-2027`; PR Clustox/hrms#95 -> develop.
+- Module lives at hrms/renewal_2027.py + hrms/renewal_2027_logic.py (importable).
+- Prod apps/hrms is a live `develop` checkout with its own uncommitted hot-edits;
+  renewal files are present there (persistent) and were NOT git-committed on prod.
+  Merge #95 before any clean prod redeploy so the files survive one.
+
 ## STILL OPEN
-- **Jan-1 Annual job** not yet armed (needs decision on deploy vs staged).
 - **CT-00343 cancelled original** (HR-LAL-2026-00061, the real 2026 Annual 10) — HR
   to decide whether it should be restored; his current Annual balance is 0.
-- Module files on prod are STAGED (apps/hrms/hrms/*.py), not committed/deployed.
