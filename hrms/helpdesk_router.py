@@ -80,3 +80,42 @@ def set_requester_from_contact(doc, method=None):
     if not doc.get("customer") and email.lower().endswith("@clustox.com") \
             and frappe.db.exists("HD Customer", "Clustox"):
         doc.customer = "Clustox"
+
+
+# ---------------------------------------------------------------- junk filter
+# Non-delivery / auto-reply senders (local-part prefixes) and subject hints.
+BOUNCE_SENDERS = ("mailer-daemon@", "postmaster@", "mail-daemon@", "maildaemon@")
+BOUNCE_SUBJECT_HINTS = (
+    "delivery status notification",
+    "undeliverable",
+    "mail delivery failed",
+    "returned mail",
+    "delivery has failed",
+    "failure notice",
+    "undelivered mail returned",
+)
+# Broadcast / no-reply senders that are never a real support request:
+# exact addresses, plus common no-reply local-part prefixes.
+DROP_SENDERS = ("hr.announcement@clustox.com",)
+DROP_SENDER_PREFIXES = (
+    "noreply@", "no-reply@", "no_reply@", "donotreply@", "do-not-reply@", "newsletter@",
+)
+
+
+def block_bounce_tickets(doc, method=None):
+    """before_insert on HD Ticket: drop emails that should never become tickets —
+    bounces / auto-replies (the Dec-2026 mailer-daemon flood that followed
+    re-enabling the Support inbox) and broadcast / no-reply senders such as
+    hr.announcement@ company announcements. In-app hook, NOT a Server Script
+    (server scripts are not enabled on this bench). Runs per inbound email inside
+    Frappe's per-message try/except, so dropping one never breaks the fetch of
+    the rest."""
+    rb = (doc.get("raised_by") or "").strip().lower()
+    subject = (doc.get("subject") or "").lower()
+    is_bounce = rb.startswith(BOUNCE_SENDERS) or any(h in subject for h in BOUNCE_SUBJECT_HINTS)
+    is_broadcast = rb in DROP_SENDERS or rb.startswith(DROP_SENDER_PREFIXES)
+    if is_bounce or is_broadcast:
+        frappe.throw(
+            "Bounce / auto-reply / broadcast email ignored — no ticket created.",
+            title="Helpdesk junk filter",
+        )
