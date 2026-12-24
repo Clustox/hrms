@@ -360,8 +360,12 @@ doc_events = {
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
 	"Job Offer": {"on_submit": "hrms.telemetry.on_job_offer_submit"},
 	# Clustox: on an on-behalf ticket, point raised_by at the contact's email so
-	# the acknowledgement + agent replies reach the employee (see helpdesk_router).
-	"HD Ticket": {"before_validate": "hrms.helpdesk_router.set_requester_from_contact"},
+	# the acknowledgement + agent replies reach the employee (see helpdesk_router);
+	# and drop bounce / auto-reply / broadcast emails before they become tickets.
+	"HD Ticket": {
+		"before_validate": "hrms.helpdesk_router.set_requester_from_contact",
+		"before_insert": "hrms.helpdesk_router.block_bounce_tickets",
+	},
 	"Appraisal": {"on_submit": "hrms.telemetry.on_appraisal_submit"},
 	# ATS: a reschedule made in Google Calendar moves the interview too
 	"Event": {"on_update": "hrms.ats.interview_calendar.follow_event_time"},
