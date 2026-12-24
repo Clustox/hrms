@@ -1,8 +1,8 @@
 import frappe
 
-POLICY_FIELDS = ["name", "title", "category", "summary", "document", "effective_date"]
-PROCESS_FIELDS = ["name", "title", "category", "summary", "body"]
-CONTACT_FIELDS = ["name", "department", "person_name", "role", "email", "phone", "photo"]
+POLICY_FIELDS = ["name", "title", "category", "icon", "summary", "document", "effective_date"]
+PROCESS_FIELDS = ["name", "title", "category", "icon", "summary", "body"]
+CONTACT_FIELDS = ["name", "department", "person_name", "role", "is_head", "email", "phone", "photo"]
 PHOTO_FIELDS = ["name", "image", "caption", "event", "event_date"]
 
 

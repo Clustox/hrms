@@ -11,6 +11,8 @@ Failures are logged, never raised, so a notification problem can't block the
 request itself.
 """
 
+from urllib.parse import quote
+
 import frappe
 from frappe.utils import format_date
 
@@ -20,8 +22,10 @@ PORTAL = "https://frappe.theclustox.com/hrms"
 def _request_url(doc):
 	# Deep-link straight to the request's detail page so the approver lands on
 	# it (not the generic home). All Attendance Request reasons -- WFH / Missed
-	# Punch / On Duty -- open in this view.
-	return f"{PORTAL}/attendance-requests/{doc.name}"
+	# Punch / On Duty -- open in this view. The makeover PWA serves the detail at
+	# /requests/<doctype>/<name>; the doctype has a space, so URL-encode it. (The
+	# older /attendance-requests/<name> form still works via a router redirect.)
+	return f"{PORTAL}/requests/{quote(doc.doctype)}/{quote(doc.name)}"
 
 
 def _range(doc):

@@ -324,12 +324,15 @@ doc_events = {
 		],
 	},
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
-	"Employee Checkin": {"after_insert": "hrms.telemetry.on_employee_checkin"},
+	"Employee Checkin": {
+		"before_insert": "hrms.portal_checkin_guard.guard_portal_checkin",
+		"after_insert": "hrms.telemetry.on_employee_checkin",
+	},
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
 	"Job Offer": {"on_submit": "hrms.telemetry.on_job_offer_submit"},
 	# Clustox: on an on-behalf ticket, point raised_by at the contact's email so
 	# the acknowledgement + agent replies reach the employee (see helpdesk_router).
-	"HD Ticket": {"before_validate": "hrms.helpdesk_router.set_requester_from_contact"},
+	"HD Ticket": {"before_validate": "hrms.helpdesk_router.set_requester_from_contact", "before_insert": "hrms.helpdesk_router.block_bounce_tickets"},
 	"Appraisal": {"on_submit": "hrms.telemetry.on_appraisal_submit"},
 	"Interview": {"on_submit": "hrms.telemetry.on_interview_submit"},
 	# ---- Activation telemetry: post-install setup funnel (first-time milestones) ----
@@ -367,6 +370,9 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
 		"hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
+		# Clustox: a recent working day with a genuine check-in must never stay Absent
+		# (early/late/unlinked punches the shift sweep above missed) -> flip to Present.
+		"hrms.absent_safety_net.reconcile_absent_with_checkins",
 	],
 	"daily": [
 		"hrms.controllers.employee_reminders.send_birthday_reminders",
