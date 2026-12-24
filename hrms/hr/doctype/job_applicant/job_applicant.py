@@ -157,6 +157,8 @@ def schedule_interview(
 	from_time: str | None = None,
 	to_time: str | None = None,
 	interviewers: str | list | None = None,
+	interview_mode: str | None = None,
+	interview_location: str | None = None,
 ) -> str:
 	frappe.has_permission("Interview", ptype="create", throw=True)
 	frappe.has_permission("Job Applicant", ptype="read", doc=job_applicant, throw=True)
@@ -171,15 +173,34 @@ def schedule_interview(
 			)
 		)
 
+	existing = get_open_interviews(applicant.name, interview_type)
+	if existing:
+		frappe.throw(
+			_("{0} is already scheduled for {1} ({2}). Reschedule it instead of booking another one.").format(
+				frappe.bold(interview_type),
+				frappe.utils.formatdate(existing[0].scheduled_on),
+				frappe.utils.get_link_to_form("Interview", existing[0].name),
+			),
+			title=_("Interview Already Scheduled"),
+		)
+
 	interview = frappe.new_doc("Interview")
 	interview.interview_type = interview_type
 	interview.job_applicant = applicant.name
 	interview.designation = applicant.designation
-	interview.resume_link = applicant.resume_link
+	interview.resume_link = resume_url_for(applicant)
 	interview.job_opening = applicant.job_title
 	interview.scheduled_on = scheduled_on
 	interview.from_time = from_time
 	interview.to_time = to_time
+	if interview_mode:
+		if interview_mode not in ("Online", "Onsite"):
+			frappe.throw(_("Interview Mode must be Online or Onsite."))
+		interview.interview_mode = interview_mode
+		if interview_mode == "Onsite":
+			if not (interview_location or "").strip():
+				frappe.throw(_("Say where an onsite interview takes place."))
+			interview.interview_location = interview_location.strip()
 
 	if isinstance(interviewers, str):
 		interviewers = json.loads(interviewers)
@@ -191,6 +212,53 @@ def schedule_interview(
 	interview.insert(ignore_permissions=True)
 
 	return interview.name
+
+
+OPEN_INTERVIEW_STATUSES = ("Pending", "Under Review")
+
+
+def resume_url_for(applicant) -> str | None:
+	"""Where an interviewer opens the candidate's resume: the link given, else the uploaded CV."""
+	if applicant.resume_link:
+		return applicant.resume_link
+	if applicant.get("resume_attachment"):
+		return frappe.utils.get_url(applicant.resume_attachment)
+	return None
+
+
+@frappe.whitelist()
+def get_open_interviews(job_applicant: str, interview_type: str | None = None) -> list:
+	"""A candidate's interviews that are still to happen (not cleared, rejected or cancelled), soonest first.
+	With interview_type, only that type: at most one of a type may be open at a time."""
+	filters = {
+		"job_applicant": job_applicant,
+		"docstatus": ["!=", 2],
+		"status": ["in", OPEN_INTERVIEW_STATUSES],
+	}
+	if interview_type:
+		filters["interview_type"] = interview_type
+
+	interviews = frappe.get_all(
+		"Interview",
+		filters=filters,
+		fields=["name", "interview_type", "scheduled_on", "from_time", "to_time", "status", "interview_mode"],
+		order_by="scheduled_on asc, from_time asc",
+	)
+	for interview in interviews:
+		interview["interviewers"] = frappe.get_all(
+			"Interview Detail", filters={"parent": interview.name}, pluck="interviewer"
+		)
+	return interviews
+
+
+@frappe.whitelist()
+def reschedule_interview(interview: str, scheduled_on: str, from_time: str, to_time: str) -> None:
+	"""Move a candidate's interview from their profile (the Interview form's own Reschedule does the work:
+	timings, calendar event and e-mails)."""
+	doc = frappe.get_doc("Interview", interview)
+	if doc.status not in OPEN_INTERVIEW_STATUSES:
+		frappe.throw(_("Only an interview that has not happened yet can be rescheduled."))
+	doc.reschedule_interview(scheduled_on, from_time, to_time)
 
 
 @frappe.whitelist()

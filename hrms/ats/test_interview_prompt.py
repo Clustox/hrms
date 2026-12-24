@@ -7,7 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from hrms.ats.pipeline import advance_applicant
-from hrms.ats.test_pipeline import make_job
+from hrms.ats.test_pipeline import make_job, skip_offer_check
 from hrms.ats.test_stage_logic import history, move_stage, new_applicant
 
 
@@ -17,6 +17,7 @@ def interview_for(applicant, status):
 
 class TestAdvanceApplicant(IntegrationTestCase):
 	def setUp(self):
+		skip_offer_check(self)
 		self.job = make_job("_Test Advance").insert()
 		self.name = new_applicant(self.job, "advance@example.com").name
 

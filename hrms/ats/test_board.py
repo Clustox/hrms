@@ -43,7 +43,7 @@ class TestHiringPipelineBoard(IntegrationTestCase):
 	def test_every_active_candidate_of_a_job_appears_in_a_column(self):
 		create_kanban_board("_Test Hiring Board 3")
 		job = make_job("_Test Board Job").insert()
-		stages = ["New Candidates", "Technical Assessment", "Final Interview", "Hired", "On Hold"]
+		stages = ["New Candidates", "Technical Assessment", "Final Interview", "Onboarding", "On Hold"]
 		for i, stage in enumerate(stages):
 			name = new_applicant(job, f"board.{i}@example.com").name
 			move_stage(name, stage)

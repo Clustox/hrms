@@ -150,7 +150,10 @@ after_migrate = [
 	"hrms.ats.job_list.ensure_jobs_board",
 	"hrms.ats.setup.set_default_views",
 	"hrms.ats.roles.apply_roles_and_permissions",
+	"hrms.ats.offer_approval.setup_offer_approval",
+	"hrms.ats.internal_mail.restyle_notifications",
 	"hrms.ats.mail.seed_email_templates",
+	"hrms.ats.offer_response.enable_offer_email",
 	"hrms.setup.update_select_perm_after_install",
 	"hrms.cx360.setup.place_cx360_workspace",
 ]
@@ -205,6 +208,7 @@ permission_query_conditions = {
 	"Interview": "hrms.ats.permissions.interview_query",
 	"Interview Feedback": "hrms.ats.permissions.interview_feedback_query",
 	"Kanban Board": "hrms.ats.permissions.kanban_board_query",
+	"Job Requisition": "hrms.ats.permissions.job_requisition_query",
 	"Leave Application": "hrms.request_visibility.leave_application_query",
 	"Attendance Request": "hrms.request_visibility.attendance_request_query",
 	"Shift Request": "hrms.request_visibility.shift_request_query",
@@ -219,6 +223,7 @@ has_permission = {
 	"Interview": "hrms.ats.permissions.interview_has_permission",
 	"Interview Feedback": "hrms.ats.permissions.interview_feedback_has_permission",
 	"Kanban Board": "hrms.ats.permissions.kanban_board_has_permission",
+	"Job Requisition": "hrms.ats.permissions.job_requisition_has_permission",
 	"Leave Application": "hrms.request_visibility.has_permission",
 	"Attendance Request": "hrms.request_visibility.has_permission",
 	"Shift Request": "hrms.request_visibility.has_permission",
@@ -358,7 +363,11 @@ doc_events = {
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
 	"Employee Checkin": {"after_insert": "hrms.telemetry.on_employee_checkin"},
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
-	"Job Offer": {"on_submit": "hrms.telemetry.on_job_offer_submit"},
+	"Job Offer": {
+		"validate": ["hrms.ats.offer_approval.validate_rejection", "hrms.ats.offer_approval.check_salary"],
+		"before_submit": "hrms.ats.offer_approval.require_approval_to_submit",
+		"on_submit": "hrms.telemetry.on_job_offer_submit",
+	},
 	# Clustox: on an on-behalf ticket, point raised_by at the contact's email so
 	# the acknowledgement + agent replies reach the employee (see helpdesk_router);
 	# and drop bounce / auto-reply / broadcast emails before they become tickets.
@@ -372,11 +381,12 @@ doc_events = {
 	"Interview": {
 		"on_submit": "hrms.telemetry.on_interview_submit",
 		# ATS: the interview's calendar Event follows it
-		"after_insert": "hrms.ats.interview_invite.send_invitation",
 		"validate": "hrms.ats.interview_calendar.warn_about_conflicts",
-		"on_update": "hrms.ats.interview_calendar.sync_interview_event",
-		"on_cancel": "hrms.ats.interview_calendar.sync_interview_event",
+		"on_update": ["hrms.ats.interview_calendar.sync_interview_event", "hrms.ats.interviewer_access.sync_interviewer_access"],
+		"on_update_after_submit": "hrms.ats.interviewer_access.sync_interviewer_access",
+		"on_cancel": ["hrms.ats.interview_calendar.sync_interview_event", "hrms.ats.interviewer_access.sync_interviewer_access"],
 		"on_discard": "hrms.ats.interview_calendar.sync_interview_event",
+		"on_trash": "hrms.ats.interviewer_access.sync_interviewer_access",
 	},
 	# ---- Activation telemetry: post-install setup funnel (first-time milestones) ----
 	"Shift Type": {"after_insert": "hrms.telemetry.on_milestone_insert"},
@@ -384,8 +394,11 @@ doc_events = {
 	"Salary Structure": {"after_insert": "hrms.telemetry.on_milestone_insert"},
 	"Job Opening": {
 		"after_insert": "hrms.telemetry.on_milestone_insert",
+		# ATS: hiring again for the same title gets a numbered web route instead of an error
+		"before_validate": "hrms.ats.job_route.note_typed_route",
 		# ATS: give every job its pipeline stages (copied from a template)
 		"validate": [
+			"hrms.ats.job_route.make_route_unique",
 			"hrms.ats.pipeline.setup_job_pipeline",
 			"hrms.ats.pipeline.guard_stage_changes",
 			"hrms.ats.job_list.set_salary_display",
@@ -399,7 +412,10 @@ doc_events = {
 	},
 	# ATS: what guests write is logged (hrms/ats/activity.py)
 	"Comment": {"after_insert": ["hrms.ats.activity.log_guest_note", "hrms.ats.notifications.new_note"]},
-	"Interview Feedback": {"after_insert": "hrms.ats.activity.log_guest_feedback"},
+	"Interview Feedback": {
+		"validate": "hrms.ats.interviewer_access.own_feedback_only",
+		"after_insert": "hrms.ats.activity.log_guest_feedback",
+	},
 	"Candidate": {
 		"onload": "hrms.ats.activity.log_guest_view",
 		"on_update": [

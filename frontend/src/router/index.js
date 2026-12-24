@@ -5,6 +5,7 @@ import attendanceRoutes from "./attendance"
 import leaveRoutes from "./leaves"
 import wfhRequestRoutes from "./wfh_requests"
 import jobRequisitionRoutes from "./job_requisitions"
+import interviewRoutes from "./interviews"
 import claimRoutes from "./claims"
 import employeeAdvanceRoutes from "./advances"
 import salarySlipRoutes from "./salary_slips"
@@ -94,6 +95,7 @@ const routes = [
 	...leaveRoutes,
 	...wfhRequestRoutes,
 	...jobRequisitionRoutes,
+	...interviewRoutes,
 	...claimRoutes,
 	...employeeAdvanceRoutes,
 	...salarySlipRoutes,

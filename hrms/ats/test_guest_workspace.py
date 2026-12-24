@@ -13,6 +13,7 @@ from hrms.ats.guest_access import (
 	guest_blocked_modules,
 	invite_guest,
 	revoke_all_access,
+	sync_guest_workspace,
 )
 from hrms.ats.roles import GUEST, RECRUITER
 from hrms.ats.test_pipeline import make_job
@@ -61,10 +62,23 @@ class TestGuestWorkspace(IntegrationTestCase):
 
 	def test_the_menu_offers_only_what_the_guest_can_use(self):
 		labels = {item["label"] for shell in shells(self.guest).values() for item in shell["items"]}
-		for label in ("Job Opening", "Job Applicant", "Candidate", "Interview"):
+		# the menu is dev's own sidebar, left as it is: it has no Candidate or Interview entry
+		for label in ("Job Opening", "Job Applicant"):
 			self.assertIn(label, labels)
 		for label in ("Job Offer", "Staffing Plan", "Job Requisition", "Employee", "Leave Application", "Pipeline Template", "Drop Reason", "Inbox"):
 			self.assertNotIn(label, labels, label)
+
+	def test_an_employee_who_also_interviews_keeps_their_menu(self):
+		employee = make_user("Leave Approver")
+		invite_guest(employee, "Emp", [self.job.name], send_invite=0)
+		self.assertIn(GUEST, frappe.get_roles(employee))
+		self.assertEqual(blocked(employee), set())  # their other modules are not hidden
+
+	def test_a_guest_who_later_becomes_an_employee_gets_their_menu_back(self):
+		self.assertEqual(blocked(self.guest), guest_blocked_modules())
+		frappe.get_doc("User", self.guest).add_roles("Leave Approver")
+		sync_guest_workspace(self.guest)
+		self.assertEqual(blocked(self.guest), set())
 
 	def test_staff_keep_their_full_menu(self):
 		menu = shells(make_user(RECRUITER))

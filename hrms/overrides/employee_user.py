@@ -69,7 +69,9 @@ def create_user(employee: str, email: str | None = None, create_user_permission:
 	emp.save()
 
 	if cint(create_user_permission):
-		add_user_permission("Employee", emp.name, user.name)
-		add_user_permission("Company", emp.company, user.name)
+		# HR cannot create User Permissions either; the caller was already checked above. It only ever
+		# limits the new user to their own Employee record and company.
+		add_user_permission("Employee", emp.name, user.name, ignore_permissions=True)
+		add_user_permission("Company", emp.company, user.name, ignore_permissions=True)
 
 	return user.name
