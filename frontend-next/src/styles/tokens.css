@@ -1,0 +1,60 @@
+/* Design tokens — single source of color/radius. Light is canonical (HANDOFF §Design tokens);
+   dark is derived (spec §10 open item — to be approved). Components read these via Tailwind
+   semantic colors (tailwind.config.js) or arbitrary values, never hard-coded hex. */
+:root {
+	--bg: #f4f5f7;
+	--surface: #ffffff;
+	--surface-raised: #fcfcfd;
+	--fill-muted: #f1f2f5;
+	--fill-subtle: #f7f8fa;
+	--border-card: #e7e9ee;
+	--border-control: #e3e6eb;
+	--border-divider: #eef0f3;
+	--text-primary: #0e1116;
+	--text-nav: #3a404b;
+	--text-secondary: #5b6270;
+	--text-label: #6b7280;
+	--accent: #15803d;
+	--accent-dot: #16a34a;
+	--accent-soft-bg: #eaf6ee;
+	--accent-soft-text: #14532d;
+	--warn-bg: #fff7eb;
+	--warn-text: #7a4307;
+	--warn-bar: #d97706;
+	--info-bg: #e6edfb;
+	--info-text: #1e3a8a;
+	--info-bar: #1d4ed8;
+	--holiday-bg: #dbe6fb;
+	--holiday-text: #1e3a8a;
+	--danger-bg: #fdecec;
+	--danger-text: #b42318;
+}
+
+:root[data-theme="dark"] {
+	--bg: #0e1116;
+	--surface: #171a20;
+	--surface-raised: #1c2026;
+	--fill-muted: #22262e;
+	--fill-subtle: #1a1e24;
+	--border-card: #2a2f38;
+	--border-control: #333944;
+	--border-divider: #22262e;
+	--text-primary: #f3f5f8;
+	--text-nav: #c4cad4;
+	--text-secondary: #9ba3b0;
+	--text-label: #7b8291;
+	--accent: #22c55e;
+	--accent-dot: #22c55e;
+	--accent-soft-bg: #14301f;
+	--accent-soft-text: #bbf7d0;
+	--warn-bg: #2a2012;
+	--warn-text: #fbd9a5;
+	--warn-bar: #d97706;
+	--info-bg: #182238;
+	--info-text: #bfd2f5;
+	--info-bar: #3b82f6;
+	--holiday-bg: #182238;
+	--holiday-text: #bfd2f5;
+	--danger-bg: #3a1a1a;
+	--danger-text: #fca5a5;
+}

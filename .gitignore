@@ -27,3 +27,6 @@ scripts/employee_credentials/password_audit_DO_NOT_SHARE.json
 
 # sonar-scanner working directory
 .scannerwork/
+
+hrms/public/frontend_next
+hrms/www/hrms_next.html

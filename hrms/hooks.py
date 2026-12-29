@@ -120,6 +120,7 @@ website_generators = ["Job Opening"]
 
 website_route_rules = [
 	{"from_route": "/hrms/<path:app_path>", "to_route": "hrms"},
+	{"from_route": "/hrms_next/<path:app_path>", "to_route": "hrms_next"},
 	{"from_route": "/hr/<path:app_path>", "to_route": "roster"},
 ]
 # Jinja
@@ -324,6 +325,9 @@ doc_events = {
 		],
 	},
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
+	# before_insert gates self-service portal/PWA punches to approved-WFH days
+	# (office attendance comes from the biometric device). Keep this the ONLY
+	# "Employee Checkin" key -- dict last-key-wins silently drops duplicates.
 	"Employee Checkin": {
 		"before_insert": "hrms.portal_checkin_guard.guard_portal_checkin",
 		"after_insert": "hrms.telemetry.on_employee_checkin",
@@ -371,7 +375,7 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
 		# Clustox: a recent working day with a genuine check-in must never stay Absent
-		# (early/late/unlinked punches the shift sweep above missed) -> flip to Present.
+		# (early/late/unlinked punches that the shift sweep above missed) -> flip to Present.
 		"hrms.absent_safety_net.reconcile_absent_with_checkins",
 	],
 	"daily": [

@@ -4,6 +4,7 @@ POLICY_FIELDS = ["name", "title", "category", "icon", "summary", "document", "ef
 PROCESS_FIELDS = ["name", "title", "category", "icon", "summary", "body"]
 CONTACT_FIELDS = ["name", "department", "person_name", "role", "is_head", "email", "phone", "photo"]
 PHOTO_FIELDS = ["name", "image", "caption", "event", "event_date"]
+EVENT_FIELDS = ["name", "title", "event_date", "end_date", "location", "description"]
 
 
 @frappe.whitelist()
@@ -22,7 +23,7 @@ def get_hub() -> dict:
 	# (e.g. a non-employee account) gets nothing -- no content, no contact PII --
 	# gracefully, rather than a hard PermissionError from get_list below.
 	if not frappe.has_permission("People Hub Policy", "read"):
-		return {"settings": {}, "policies": [], "processes": [], "contacts": [], "photos": []}
+		return {"settings": {}, "policies": [], "processes": [], "contacts": [], "photos": [], "events": []}
 
 	settings = (
 		frappe.get_cached_doc("People Hub Settings")
@@ -43,6 +44,10 @@ def get_hub() -> dict:
 		fields=CONTACT_FIELDS, order_by="sort_order asc, person_name asc")
 	photos = frappe.get_list("People Hub Photo", filters={"published": 1},
 		fields=PHOTO_FIELDS, order_by="sort_order asc, event_date desc, name asc")
+	# Only events that are today or still to come, soonest first.
+	events = frappe.get_list("People Hub Event",
+		filters={"published": 1, "event_date": [">=", frappe.utils.today()]},
+		fields=EVENT_FIELDS, order_by="event_date asc, sort_order asc")
 
 	return {
 		"settings": {
@@ -56,4 +61,5 @@ def get_hub() -> dict:
 		"processes": processes,
 		"contacts": contacts,
 		"photos": photos,
+		"events": events,
 	}
