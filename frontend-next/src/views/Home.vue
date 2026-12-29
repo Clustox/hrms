@@ -110,13 +110,6 @@
 			</div>
 		</section>
 
-		<!-- Next holiday -->
-		<section
-			v-if="nextHoliday"
-			class="flex items-center justify-between gap-3 flex-wrap border border-dashed border-line-control rounded-button px-5 py-3.5"
-		>
-			<span class="text-sm">Next public holiday: <strong>{{ nextHoliday.description }}</strong> · {{ nextHoliday.label }}</span>
-		</section>
 	</div>
 </template>
 
@@ -304,16 +297,6 @@ const stats = computed(() => {
 		href: "/approvals",
 	})
 	return list
-})
-
-// --- next holiday ---
-const nextHoliday = computed(() => {
-	const h = (holidays.data.value || []).find((x) => x.holiday_date >= todayISO)
-	if (!h) return null
-	return {
-		description: h.description,
-		label: new Date(h.holiday_date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }),
-	}
 })
 
 // --- quick actions + keyboard shortcuts ---
