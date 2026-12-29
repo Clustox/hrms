@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { ref } from "vue"
+import { ref, nextTick } from "vue"
+
+vi.mock("@/data/call", () => ({ call: vi.fn() }))
+vi.mock("@/data/toastBus", () => ({ toastBus: { emit: vi.fn() } }))
+
+import { call } from "@/data/call"
 import { useCheckin } from "@/composables/useCheckin"
 
 // Build a Frappe datetime string ("YYYY-MM-DD HH:MM:SS") for `now` minus `hoursAgo`.
@@ -69,5 +74,56 @@ describe("useCheckin — check-in state", () => {
 		const { isCheckedIn, nextAction } = mk([], today)
 		expect(isCheckedIn.value).toBe(false)
 		expect(nextAction.value).toBe("in")
+	})
+})
+
+describe("useCheckin — confirm-before-record flow", () => {
+	beforeEach(() => {
+		call.mockReset()
+	})
+
+	it("requestToggle opens a confirmation prompt and records NOTHING yet", () => {
+		const c = mk([], iso(new Date()))
+		expect(c.promptOpen.value).toBe(false)
+		c.requestToggle()
+		expect(c.promptOpen.value).toBe(true)
+		expect(c.promptAction.value).toBe("in") // no open punch → checking in
+		expect(call).not.toHaveBeenCalled() // nothing recorded until the user confirms
+	})
+
+	it("confirm records the punch WITHOUT a client-supplied time (server stamps it) and closes the prompt", async () => {
+		call.mockResolvedValue({ name: "EMP-CKIN-1", time: "2026-12-04 01:00:05" })
+		const c = mk([], iso(new Date()))
+		c.requestToggle()
+		await c.confirm()
+		await nextTick()
+		expect(call).toHaveBeenCalledTimes(1)
+		const [method, args] = call.mock.calls[0]
+		expect(method).toBe("frappe.client.insert")
+		expect(args.doc.doctype).toBe("Employee Checkin")
+		expect(args.doc.log_type).toBe("IN")
+		// the recorded time must come from the server, never the browser clock
+		expect(args.doc).not.toHaveProperty("time")
+		expect(c.promptOpen.value).toBe(false)
+		expect(c.error.value).toBe("")
+	})
+
+	it("confirm failure keeps the prompt OPEN with a visible error and does NOT show a checked-in state", async () => {
+		call.mockRejectedValue(new Error("Network error — check your connection"))
+		const c = mk([], iso(new Date()))
+		c.requestToggle()
+		await c.confirm()
+		await nextTick()
+		expect(c.promptOpen.value).toBe(true) // stays open so the failure can't be missed
+		expect(c.error.value).toMatch(/network error/i)
+		expect(c.isCheckedIn.value).toBe(false) // no optimistic "checked in" on failure
+	})
+
+	it("cancel closes the prompt and records nothing", () => {
+		const c = mk([], iso(new Date()))
+		c.requestToggle()
+		c.cancel()
+		expect(c.promptOpen.value).toBe(false)
+		expect(call).not.toHaveBeenCalled()
 	})
 })

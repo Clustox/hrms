@@ -8,12 +8,6 @@ import { parseFrappeDateTime } from "@/utils/time"
 // punch from last night still counts, so people working past midnight can check out.
 const OPEN_CHECKIN_MAX_HOURS = 18
 
-function frappeNow() {
-	const d = new Date()
-	const p = (n) => String(n).padStart(2, "0")
-	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
 // HR Settings may require lat/long on every check-in (geolocation tracking). Best-effort
 // capture; if it's unavailable the backend returns a clear message we surface.
 function getPosition() {
@@ -38,6 +32,16 @@ export function useCheckin({ timesheet, employee, todayISO, reload }) {
 	const optimistic = ref(null) // null = follow server; true = in; false = out
 	const optimisticTime = ref(null) // Frappe datetime of the optimistic check-in
 	const pending = ref(false)
+
+	// Confirm-before-record: clicking Check in/out opens a prompt (promptOpen) that
+	// shows the time; only confirm() actually records. This replaces the old
+	// fire-on-click + optimistic flip, which could leave someone believing they'd
+	// punched when the request had quietly failed. On failure the prompt STAYS open
+	// with a visible error so a missed punch can't go unnoticed.
+	const promptOpen = ref(false)
+	const promptAction = ref(null) // "in" | "out"
+	const error = ref("")
+	const submitting = ref(false)
 
 	const derivedCheckin = computed(() => {
 		const rows = timesheet.data.value || []
@@ -67,13 +71,32 @@ export function useCheckin({ timesheet, employee, todayISO, reload }) {
 		},
 	}
 
-	async function toggle() {
+	// Open the confirmation prompt for the current action. Records nothing yet.
+	function requestToggle() {
 		if (pending.value) return
-		const goingIn = nextAction.value === "in"
-		const stamp = frappeNow()
-		optimistic.value = goingIn
-		optimisticTime.value = goingIn ? stamp : null
+		promptAction.value = nextAction.value
+		error.value = ""
+		promptOpen.value = true
+	}
+
+	function cancel() {
+		if (submitting.value) return
+		promptOpen.value = false
+		error.value = ""
+		promptAction.value = null
+	}
+
+	// Record the punch the user just confirmed. The TIME IS STAMPED BY THE SERVER
+	// (Employee Checkin.time defaults to "Now"); we deliberately send NO client clock,
+	// which was the root of the wrong-time reports (a skewed device clock stored a
+	// wrong punch time verbatim). On success close the prompt and reflect the
+	// server-recorded time; on failure keep the prompt open with the error.
+	async function confirm() {
+		if (submitting.value) return
+		const goingIn = promptAction.value === "in"
+		submitting.value = true
 		pending.value = true
+		error.value = ""
 		const pos = await getPosition()
 		let created
 		try {
@@ -82,33 +105,26 @@ export function useCheckin({ timesheet, employee, todayISO, reload }) {
 					doctype: "Employee Checkin",
 					employee: employee.value,
 					log_type: goingIn ? "IN" : "OUT",
-					time: stamp,
 					latitude: pos ? pos.latitude : undefined,
 					longitude: pos ? pos.longitude : undefined,
 				},
 			})
 		} catch (e) {
-			optimistic.value = null
-			optimisticTime.value = null
-			toastBus.emit({ type: "error", message: (e && e.message) || "Couldn't record your punch" })
+			error.value = (e && e.message) || "Couldn't record your punch — please try again."
+			submitting.value = false
 			pending.value = false
-			return
+			return // prompt stays open; the failure is visible, never silent
 		}
+		// Reflect the SERVER-recorded time so the shift clock starts from the truth.
+		optimistic.value = goingIn
+		optimisticTime.value = goingIn ? created && created.time : null
+		submitting.value = false
 		pending.value = false
-		toastBus.emit({
-			type: "success",
-			message: goingIn ? "Checked in" : "Checked out",
-			onUndo: async () => {
-				try {
-					if (created && created.name) await call("frappe.client.delete", { doctype: "Employee Checkin", name: created.name })
-				} catch (e) {}
-				optimistic.value = null
-				optimisticTime.value = null
-				if (typeof reload === "function") reload()
-			},
-		})
+		promptOpen.value = false
+		promptAction.value = null
+		toastBus.emit({ type: "success", message: goingIn ? "Checked in" : "Checked out" })
 		if (typeof reload === "function") reload()
 	}
 
-	return { isCheckedIn, nextAction, pending, toggle, clockSource, currentTime }
+	return { isCheckedIn, nextAction, pending, requestToggle, confirm, cancel, promptOpen, promptAction, error, submitting, clockSource, currentTime }
 }
