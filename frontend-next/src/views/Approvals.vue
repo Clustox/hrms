@@ -74,6 +74,9 @@
 			</div>
 		</Card>
 
+		<!-- Decided history is paged (newest first); reach older decisions on demand. -->
+		<LoadMore v-if="view === 'decided'" :show="decidedHasMore" :loading="decidedLoadingMore" @more="decidedLoadMore" />
+
 		<!-- sticky bulk action bar (pending only) -->
 		<div
 			v-if="view === 'pending' && selected.length"
@@ -99,11 +102,14 @@ import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
 import Avatar from "@/components/ui/Avatar.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
+import LoadMore from "@/components/ui/LoadMore.vue"
 
 onMounted(() => mountProbe("approvals"))
 
 const pending = useApprovals()
 const decided = useDecidedApprovals()
+// "Load more" for the decided history (top-level refs so the template unwraps them).
+const { hasMore: decidedHasMore, loadingMore: decidedLoadingMore, loadMore: decidedLoadMore } = decided
 
 const view = ref("pending")
 const views = [

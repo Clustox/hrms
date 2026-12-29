@@ -122,6 +122,26 @@ describe("DocDetail", () => {
 		expect(w.find('[data-testid="docdetail-approve"]').exists()).toBe(false)
 	})
 
+	it("shows the requesting employee's name in the header (so an approver knows whose request it is)", async () => {
+		useSessionStore().employee = "MGR-1"
+		const w = await render({
+			doc: { doctype: "Attendance Request", name: "AR7", employee: "CT-9", employee_name: "Maryam Rashid", docstatus: 0, status: "Open" },
+			doctype: "Attendance Request",
+			perms: { read: 1, write: 1, submit: 1, cancel: 0 },
+		})
+		const who = w.find('[data-testid="detail-employee"]')
+		expect(who.exists()).toBe(true)
+		expect(who.text()).toContain("Maryam Rashid")
+	})
+
+	it("omits the employee line when the doc carries no employee_name", async () => {
+		const w = await render({
+			doc: { doctype: "Leave Application", name: "LV9", employee: "CT-1", docstatus: 0, status: "Open" },
+			perms: { read: 1, write: 1, submit: 0, cancel: 0 },
+		})
+		expect(w.find('[data-testid="detail-employee"]').exists()).toBe(false)
+	})
+
 	it("approved doc (docstatus 1): read-only, Cancel only with cancel perm", async () => {
 		const w = await render({
 			doc: { doctype: "Leave Application", name: "LV3", employee: "CT-1", docstatus: 1, status: "Approved" },

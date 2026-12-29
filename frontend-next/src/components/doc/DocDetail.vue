@@ -8,7 +8,13 @@
 
 		<template v-else>
 			<div class="flex items-center justify-between gap-3">
-				<h2 class="font-display text-2xl font-semibold tracking-tight">{{ doctype }}</h2>
+				<div class="flex items-center gap-3 min-w-0">
+					<Avatar v-if="employeeName" :name="employeeName" size="md" />
+					<div class="min-w-0">
+						<h2 class="font-display text-2xl font-semibold tracking-tight truncate">{{ doctype }}</h2>
+						<p v-if="employeeName" class="text-sm text-ink-soft truncate" data-testid="detail-employee">{{ employeeName }}</p>
+					</div>
+				</div>
 				<Pill v-if="statusText" :tone="statusTone" :label="statusText" />
 			</div>
 
@@ -78,6 +84,7 @@ import DocForm from "@/components/doc/DocForm.vue"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
 import Pill from "@/components/ui/Pill.vue"
+import Avatar from "@/components/ui/Avatar.vue"
 
 const props = defineProps({
 	doctype: { type: String, required: true },
@@ -114,6 +121,9 @@ async function loadAll() {
 watch(() => [props.doctype, props.name], loadAll, { immediate: true })
 
 const docstatus = computed(() => Number(doc.value.docstatus ?? 0))
+// Whose request this is — an approver viewing a report's Leave/WFH request needs
+// the name in the header, since the curated summary omits it.
+const employeeName = computed(() => doc.value.employee_name || "")
 const statusText = computed(() => doc.value.status || doc.value.approval_status || "")
 const statusTone = computed(
 	() => ({ Approved: "success", Open: "info", Pending: "info", Rejected: "warn", Cancelled: "neutral" }[statusText.value] || "info")

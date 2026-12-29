@@ -1,5 +1,6 @@
 import { ref, computed, watch } from "vue"
 import { useResource } from "@/data/useResource"
+import { useLoadMore } from "@/composables/useLoadMore"
 import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
 import { useUiStore } from "@/stores/ui"
@@ -73,9 +74,16 @@ export function useApprovals() {
 
 // Read-only history of the manager's already-decided (Approved/Rejected) requests
 // for their direct reports — the "Decided" tab on the Approvals screen. Newest
-// decision first; each row carries a `status`.
+// decision first; each row carries a `status`. Paged by growing a single limit
+// (useLoadMore): the default 50 hid older (e.g. early-month) decisions, so the
+// "Load more" control fetches deeper into the history, up to the backend's cap.
 export function useDecidedApprovals() {
-	const resource = useResource({ url: "hrms.api.get_decided_approvals", auto: true })
+	const resource = useResource({ url: "hrms.api.get_decided_approvals" })
+	function load() {
+		return resource.fetch({ limit: limit.value })
+	}
+	const { limit, hasMore, loadMore, loadingMore } = useLoadMore(load, () => resource.data.value || [], 50)
+	load() // initial page
 	const rows = computed(() => resource.data.value || [])
-	return { rows, loading: resource.loading, reload: resource.reload }
+	return { rows, loading: resource.loading, reload: load, hasMore, loadMore, loadingMore }
 }

@@ -1716,7 +1716,9 @@ def get_decided_approvals(limit: int = 50) -> list[dict]:
 	"""Already-decided (Approved/Rejected) Leave + WFH requests of the caller's
 	DIRECT reports, newest-decided first — the manager's approvals history.
 	Returns [] for a non-manager. Each row is a pending-inbox row plus `status`
-	and `decided_on`. `limit` is clamped to 1..200 (default 50)."""
+	and `decided_on`. `limit` is clamped to 1..500 (default 50). The UI pages by
+	growing this limit (see useDecidedApprovals), so the cap bounds how deep the
+	manager's decided history is reachable."""
 	emp = _session_employee()
 	if not emp:
 		return []
@@ -1724,7 +1726,7 @@ def get_decided_approvals(limit: int = 50) -> list[dict]:
 	if not reports:
 		return []
 	try:
-		limit = max(1, min(int(limit), 200))
+		limit = max(1, min(int(limit), 500))
 	except (TypeError, ValueError):
 		limit = 50
 	return _decided_approval_rows(reports, limit)
