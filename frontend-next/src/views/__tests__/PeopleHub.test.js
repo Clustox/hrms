@@ -21,6 +21,7 @@ const stubs = {
 	RouterLink: { template: "<a><slot /></a>" },
 	SideSheet: { template: "<div><slot /></div>" },
 	ClustoxLogo: { template: "<svg />" },
+	PdfViewer: { props: ["url", "title"], template: '<div data-testid="pdf-viewer">{{ url }}</div>' },
 }
 
 function mountHub(hub) {
@@ -72,6 +73,29 @@ describe("PeopleHub", () => {
 		await w.vm.$nextTick()
 		expect(w.findAll('[data-testid="policy"]').length).toBe(2)
 		expect(w.findAll('[data-testid="process"]').length).toBe(1)
+	})
+
+	it("opens a policy with a document in the in-app viewer, not a new tab", async () => {
+		const w = mountHub(FULL)
+		await w.vm.$nextTick()
+		// No policy renders as a downloadable/new-tab link.
+		expect(w.find('[data-testid="policy"] a[target="_blank"]').exists()).toBe(false)
+		expect(w.find('[data-testid="pdf-viewer"]').exists()).toBe(false)
+		const withDoc = w.findAll('[data-testid="policy"]').find((p) => p.text().includes("Medical Policy"))
+		await withDoc.trigger("click")
+		await w.vm.$nextTick()
+		const viewer = w.find('[data-testid="pdf-viewer"]')
+		expect(viewer.exists()).toBe(true)
+		expect(viewer.text()).toBe("/private/files/med.pdf")
+	})
+
+	it("does not open a viewer for a policy without a document", async () => {
+		const w = mountHub(FULL)
+		await w.vm.$nextTick()
+		const noDoc = w.findAll('[data-testid="policy"]').find((p) => p.text().includes("Leave Policy"))
+		await noDoc.trigger("click")
+		await w.vm.$nextTick()
+		expect(w.find('[data-testid="pdf-viewer"]').exists()).toBe(false)
 	})
 
 	it("groups who-to-ask by department, excluding HR", async () => {

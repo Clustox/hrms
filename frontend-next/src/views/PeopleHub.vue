@@ -46,12 +46,11 @@
 				<h2 class="text-base font-semibold">Policies</h2>
 				<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
 					<component
-						:is="p.document ? 'a' : 'div'"
+						:is="p.document ? 'button' : 'div'"
 						v-for="p in policies"
 						:key="p.name"
-						:href="p.document || undefined"
-						:target="p.document ? '_blank' : undefined"
-						:rel="p.document ? 'noopener' : undefined"
+						:type="p.document ? 'button' : undefined"
+						@click="p.document ? (activePolicy = p) : null"
 						class="rounded-card border border-line bg-surface p-3 flex flex-col items-center text-center gap-2"
 						:class="p.document ? 'hover:border-line-control hover:shadow-sm transition cursor-pointer' : ''"
 						data-testid="policy"
@@ -116,6 +115,9 @@
 			</div>
 		</section>
 
+		<!-- Policy detail: view-only in-app PDF (no download / print). -->
+		<PdfViewer v-if="activePolicy" :url="activePolicy.document" :title="activePolicy.title" @close="activePolicy = null" />
+
 		<!-- Process detail: summary, steps, and deep links. -->
 		<SideSheet :open="!!activeProcess" :title="activeProcess?.title || ''" @close="activeProcess = null">
 			<div v-if="activeProcess" class="flex flex-col gap-4">
@@ -158,6 +160,7 @@ import Card from "@/components/ui/Card.vue"
 import Avatar from "@/components/ui/Avatar.vue"
 import Icon from "@/components/ui/Icon.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
+import PdfViewer from "@/components/people/PdfViewer.vue"
 import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
 
 const res = useResource({ url: "hrms.people_hub.api.get_hub", auto: true })
@@ -172,6 +175,7 @@ const departments = computed(() => directoryDepartments(contacts.value))
 const photos = computed(() => hub.value.photos || [])
 
 const activeProcess = ref(null)
+const activePolicy = ref(null)
 const linkOf = (url) => resolveHubLink(url)
 
 const ICON_ARROW = "M5 12h14M13 6l6 6-6 6"
