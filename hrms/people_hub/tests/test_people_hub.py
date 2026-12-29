@@ -4,7 +4,7 @@ import unittest
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-CONTENT_DOCTYPES = ["People Hub Policy", "People Hub Process", "People Hub Contact", "People Hub Photo"]
+CONTENT_DOCTYPES = ["People Hub Policy", "People Hub Process", "People Hub Contact", "People Hub Photo", "People Hub Event"]
 ALL_DOCTYPES = ["People Hub Settings", *CONTENT_DOCTYPES, "People Hub Process Link"]
 
 
@@ -51,6 +51,14 @@ def _seed_hub():
 		"role": "HR Business Partner", "email": "ayesha@clustox.com", "is_head": 1, "published": 1}).insert(ignore_permissions=True)
 	frappe.get_doc({"doctype": "People Hub Photo", "image": "/private/files/eid.jpg", "event": "Eid 2026",
 		"published": 1}).insert(ignore_permissions=True)
+	# Events: one upcoming published, one past published, one upcoming unpublished.
+	frappe.get_doc({"doctype": "People Hub Event", "title": "Upcoming Town Hall",
+		"event_date": frappe.utils.add_days(frappe.utils.today(), 7), "location": "Auditorium",
+		"published": 1}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Event", "title": "Past Picnic",
+		"event_date": frappe.utils.add_days(frappe.utils.today(), -7), "published": 1}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "People Hub Event", "title": "Draft Event",
+		"event_date": frappe.utils.add_days(frappe.utils.today(), 10), "published": 0}).insert(ignore_permissions=True)
 
 
 class TestGetHubPermissions(FrappeTestCase):
@@ -73,6 +81,7 @@ class TestGetHubPermissions(FrappeTestCase):
 		self.assertEqual(hub["contacts"], [], "a user without read must see no contacts (PII)")
 		self.assertEqual(hub["processes"], [])
 		self.assertEqual(hub["photos"], [])
+		self.assertEqual(hub["events"], [])
 
 
 class TestPolicyValidation(FrappeTestCase):
@@ -145,6 +154,15 @@ class TestGetHub(FrappeTestCase):
 		self.assertEqual(hub["contacts"][0]["person_name"], "Ayesha")
 		self.assertEqual(hub["photos"][0]["event"], "Eid 2026")
 		self.assertEqual(hub["policies"][0]["document"], "/private/files/leave-policy.pdf")
+
+	def test_returns_only_upcoming_published_events(self):
+		from hrms.people_hub.api import get_hub
+		hub = get_hub()
+		titles = [e["title"] for e in hub["events"]]
+		self.assertIn("Upcoming Town Hall", titles)
+		self.assertNotIn("Past Picnic", titles, "past events must be excluded")
+		self.assertNotIn("Draft Event", titles, "unpublished events must be excluded")
+		self.assertEqual(hub["events"][0]["location"], "Auditorium")
 
 	def test_payload_carries_icon_and_is_head(self):
 		from hrms.people_hub.api import get_hub

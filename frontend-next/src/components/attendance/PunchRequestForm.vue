@@ -6,7 +6,7 @@
 
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Date</span>
-			<input v-model="date" type="date" data-testid="punch-date" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+			<DatePicker v-model="date" testid="punch-date" label="Punch date" />
 		</label>
 
 		<div class="grid grid-cols-2 gap-3">
@@ -19,9 +19,13 @@
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">Time</span>
-				<input v-model="time" type="time" step="1" data-testid="punch-time" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<TimePicker v-model="time" testid="punch-time" />
 			</label>
 		</div>
+
+		<p v-if="preview" data-testid="punch-preview" class="-mt-1 text-sm text-ink-soft">
+			Requesting: <span class="font-medium text-ink">{{ preview }}</span>
+		</p>
 
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Reason</span>
@@ -37,7 +41,10 @@ import { ref, computed } from "vue"
 import { useSessionStore } from "@/stores/session"
 import { call } from "@/data/call"
 import { toastBus } from "@/data/toastBus"
+import { punchPreview } from "@/utils/time"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
+import TimePicker from "@/components/ui/TimePicker.vue"
 
 const emit = defineEmits(["submitted"])
 const session = useSessionStore()
@@ -49,6 +56,9 @@ const explanation = ref("")
 const pending = ref(false)
 
 const canSubmit = computed(() => !pending.value && date.value && logType.value && time.value && explanation.value.trim())
+// Live, human-readable echo of the punch being requested, with AM/PM spelled out so a
+// midnight-vs-noon slip on an overnight check-out is visible before submitting.
+const preview = computed(() => punchPreview(date.value, time.value, logType.value))
 
 async function submit() {
 	if (!canSubmit.value) return

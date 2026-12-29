@@ -42,6 +42,11 @@ beforeEach(() => {
 	routeCall()
 })
 
+async function setPick(w, testid, value) {
+	w.findComponent(`[data-testid="${testid}"]`).vm.$emit("update:modelValue", value)
+	await w.vm.$nextTick()
+}
+
 describe("ExpenseRequestForm", () => {
 	it("defaults to the first type once types arrive from the parent", async () => {
 		const w = mount(ExpenseRequestForm, {
@@ -65,7 +70,7 @@ describe("ExpenseRequestForm", () => {
 		await w.find('[data-testid="exp-type"]').setValue("Training")
 		await w.find('[data-testid="exp-purpose"]').setValue("Vue course")
 		await w.find('[data-testid="exp-amount"]').setValue("1200")
-		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await setPick(w, "exp-date", "2026-12-02")
 		await w.find('[data-testid="exp-approver"]').setValue("boss@x.com")
 		await flushPromises()
 		await w.find("form").trigger("submit.prevent")
@@ -89,7 +94,7 @@ describe("ExpenseRequestForm", () => {
 		const w = mountForm()
 		await flushPromises()
 		await w.find('[data-testid="exp-amount"]').setValue("500")
-		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await setPick(w, "exp-date", "2026-12-02")
 		await flushPromises()
 		expect(w.find('[data-testid="exp-submit"]').attributes("disabled")).toBeDefined()
 	})
@@ -99,7 +104,7 @@ describe("ExpenseRequestForm", () => {
 		const w = mountForm()
 		await flushPromises()
 		await w.find('[data-testid="exp-amount"]').setValue("500")
-		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await setPick(w, "exp-date", "2026-12-02")
 		await attachFile(w, new File(["r"], "receipt.pdf", { type: "application/pdf" }))
 		await w.find("form").trigger("submit.prevent")
 		await flushPromises()
@@ -113,7 +118,7 @@ describe("ExpenseRequestForm", () => {
 		await flushPromises()
 		await w.find('[data-testid="exp-type"]').setValue("Travel")
 		await w.find('[data-testid="exp-amount"]').setValue("500")
-		await w.find('[data-testid="exp-date"]').setValue("2026-12-02")
+		await setPick(w, "exp-date", "2026-12-02")
 		await attachFile(w, new File(["r"], "receipt.pdf", { type: "application/pdf" }))
 		await w.find("form").trigger("submit.prevent")
 		await flushPromises()

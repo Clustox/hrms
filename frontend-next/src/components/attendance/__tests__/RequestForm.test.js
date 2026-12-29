@@ -29,6 +29,11 @@ beforeEach(() => {
 	routeCall()
 })
 
+async function setPick(w, testid, value) {
+	w.findComponent(`[data-testid="${testid}"]`).vm.$emit("update:modelValue", value)
+	await w.vm.$nextTick()
+}
+
 describe("RequestForm (WFH / On Duty)", () => {
 	it("shows the team lead and manager who will approve", async () => {
 		const w = mountForm()
@@ -40,10 +45,10 @@ describe("RequestForm (WFH / On Duty)", () => {
 	it("defaults To date to the From date and previews total days", async () => {
 		const w = mountForm()
 		await flushPromises()
-		await w.find('[data-testid="req-from"]').setValue("2026-12-07")
+		await setPick(w, "req-from", "2026-12-07")
 		await flushPromises()
-		expect(w.find('[data-testid="req-to"]').element.value).toBe("2026-12-07")
-		await w.find('[data-testid="req-to"]').setValue("2026-12-09")
+		expect(w.findComponent(`[data-testid="req-to"]`).props("modelValue")).toBe("2026-12-07")
+		await setPick(w, "req-to", "2026-12-09")
 		await flushPromises()
 		expect(w.find('[data-testid="req-total"]').text()).toContain("3")
 	})
@@ -51,7 +56,7 @@ describe("RequestForm (WFH / On Duty)", () => {
 	it("blocks submit until a reason is given", async () => {
 		const w = mountForm()
 		await flushPromises()
-		await w.find('[data-testid="req-from"]').setValue("2026-12-07")
+		await setPick(w, "req-from", "2026-12-07")
 		await flushPromises()
 		expect(w.find('[data-testid="req-submit"]').attributes("disabled")).toBeDefined()
 		await w.find('[data-testid="req-explanation"]').setValue("Plumber visit")
@@ -62,8 +67,8 @@ describe("RequestForm (WFH / On Duty)", () => {
 	it("submits an Attendance Request with from_date, to_date and explanation", async () => {
 		const w = mountForm()
 		await flushPromises()
-		await w.find('[data-testid="req-from"]').setValue("2026-12-07")
-		await w.find('[data-testid="req-to"]').setValue("2026-12-08")
+		await setPick(w, "req-from", "2026-12-07")
+		await setPick(w, "req-to", "2026-12-08")
 		await w.find('[data-testid="req-explanation"]').setValue("Plumber visit")
 		await flushPromises()
 		await w.find("form").trigger("submit.prevent")

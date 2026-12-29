@@ -15,12 +15,17 @@ beforeEach(() => {
 	call.mockClear()
 })
 
+async function setPick(w, testid, value) {
+	w.findComponent(`[data-testid="${testid}"]`).vm.$emit("update:modelValue", value)
+	await w.vm.$nextTick()
+}
+
 describe("PunchRequestForm (fix a punch)", () => {
 	it("submits an Attendance Request punch with log type + time", async () => {
 		const w = mount(PunchRequestForm)
-		await w.find('[data-testid="punch-date"]').setValue("2026-12-02")
+		await setPick(w, "punch-date", "2026-12-02")
 		await w.find('[data-testid="punch-log-type"]').setValue("Check-out")
-		await w.find('[data-testid="punch-time"]').setValue("23:00:00")
+		await setPick(w, "punch-time", "23:00:00")
 		await w.find('[data-testid="punch-reason"]').setValue("Forgot to check out")
 		await w.find("form").trigger("submit.prevent")
 		await flushPromises()
@@ -36,5 +41,15 @@ describe("PunchRequestForm (fix a punch)", () => {
 		expect(doc.from_date).toBe("2026-12-02")
 		expect(doc.to_date).toBe("2026-12-02")
 		expect(doc.employee).toBe("CT-1")
+	})
+
+	it("shows a live AM/PM preview so a midnight check-out isn't entered as noon", async () => {
+		const w = mount(PunchRequestForm)
+		expect(w.find('[data-testid="punch-preview"]').exists()).toBe(false)
+		await setPick(w, "punch-date", "2026-12-16")
+		await w.find('[data-testid="punch-log-type"]').setValue("Check-out")
+		await setPick(w, "punch-time", "00:20:09")
+		expect(w.find('[data-testid="punch-preview"]').text()).toContain("12:20 AM")
+		expect(w.find('[data-testid="punch-preview"]').text()).toContain("Check-out")
 	})
 })

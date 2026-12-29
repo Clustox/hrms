@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { resolveHubLink, realContacts, peopleTeam, directoryDepartments } from "@/utils/peopleHub"
+import { resolveHubLink, realContacts, peopleTeam, directoryDepartments, upcomingHolidays } from "@/utils/peopleHub"
 
 describe("resolveHubLink", () => {
 	it("maps an app path to an in-app route, stripping either mount prefix", () => {
@@ -68,5 +68,42 @@ describe("directoryDepartments", () => {
 		])
 		expect(r.map((g) => g.department)).toEqual(["IT", "Admin"])
 		expect(r[0].contacts.map((c) => c.name)).toEqual(["b", "d"])
+	})
+})
+
+describe("upcomingHolidays", () => {
+	const LIST = [
+		{ holiday_date: "2026-11-01", description: "Past" },
+		{ holiday_date: "2027-01-01", description: "New Year" },
+		{ holiday_date: "2026-12-31", description: "Year End" },
+		{ holiday_date: "2027-03-23", description: "Pakistan Day" },
+	]
+
+	it("returns only future-or-today holidays, sorted ascending", () => {
+		const r = upcomingHolidays(LIST, "2026-12-29")
+		expect(r.map((h) => h.description)).toEqual(["Year End", "New Year", "Pakistan Day"])
+	})
+
+	it("includes a holiday falling exactly today", () => {
+		const r = upcomingHolidays(LIST, "2026-12-31")
+		expect(r[0].description).toBe("Year End")
+	})
+
+	it("caps the count at max", () => {
+		const r = upcomingHolidays(LIST, "2026-01-01", 2)
+		expect(r.length).toBe(2)
+		expect(r.map((h) => h.description)).toEqual(["Past", "Year End"])
+	})
+
+	it("formats a human label and keeps the raw date", () => {
+		const r = upcomingHolidays([{ holiday_date: "2027-01-01", description: "New Year" }], "2026-12-29")
+		expect(r[0].holiday_date).toBe("2027-01-01")
+		expect(typeof r[0].label).toBe("string")
+		expect(r[0].label.length).toBeGreaterThan(0)
+	})
+
+	it("tolerates empty/missing input", () => {
+		expect(upcomingHolidays(null, "2026-12-29")).toEqual([])
+		expect(upcomingHolidays([{ description: "no date" }], "2026-12-29")).toEqual([])
 	})
 })

@@ -9,11 +9,11 @@
 		<Card class="p-5 flex flex-wrap items-end gap-4">
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">From</span>
-				<input v-model="from" type="date" data-testid="rep-from" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="from" testid="rep-from" label="From date" />
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">To</span>
-				<input v-model="to" type="date" data-testid="rep-to" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm" />
+				<DatePicker v-model="to" testid="rep-to" :min="from" label="To date" />
 			</label>
 			<div class="flex gap-1.5">
 				<button v-for="p in presets" :key="p.label" class="h-9 px-3 rounded-full border border-line-control text-sm hover:bg-muted" :data-testid="`rep-preset-${p.key}`" @click="applyPreset(p)">{{ p.label }}</button>
@@ -177,6 +177,7 @@ import { toastBus } from "@/data/toastBus"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
+import DatePicker from "@/components/ui/DatePicker.vue"
 import Pill from "@/components/ui/Pill.vue"
 import Icon from "@/components/ui/Icon.vue"
 import EmptyState from "@/components/ui/EmptyState.vue"
