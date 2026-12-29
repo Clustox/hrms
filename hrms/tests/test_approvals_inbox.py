@@ -281,6 +281,9 @@ class TestApprovalsInbox(FrappeTestCase):
 			_leave(self.r1, "Annual Leave", f"2026-11-0{i+1}", f"2026-11-0{i+1}", status="Approved")
 		frappe.set_user(self.mgr_user)
 		self.assertEqual(len(get_decided_approvals(limit=2)), 2)
+		# An over-cap limit is clamped (not rejected), so the "Load more" paging that
+		# grows the limit keeps working instead of erroring deep in the history.
+		self.assertEqual(len(get_decided_approvals(limit=10**9)), 3)
 
 	def test_decided_non_manager_empty(self):
 		from hrms.api import get_decided_approvals

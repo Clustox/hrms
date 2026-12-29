@@ -12,9 +12,18 @@ const decidedRows = ref([
 	{ id: "L8", doctype: "Leave Application", type: "Leave", employee_name: "Bilal Ahmed", detail: "2 Dec", status: "Approved" },
 ])
 
+const decidedHasMore = ref(false)
+const decidedLoadMore = vi.fn()
 vi.mock("@/data/approvals", () => ({
 	useApprovals: () => ({ rows: pendingRows, loading: ref(false), decide: vi.fn(), bulkDecide: vi.fn(), reload: vi.fn() }),
-	useDecidedApprovals: () => ({ rows: decidedRows, loading: ref(false), reload: vi.fn() }),
+	useDecidedApprovals: () => ({
+		rows: decidedRows,
+		loading: ref(false),
+		reload: vi.fn(),
+		hasMore: decidedHasMore,
+		loadingMore: ref(false),
+		loadMore: decidedLoadMore,
+	}),
 }))
 
 import Approvals from "@/views/Approvals.vue"
@@ -25,7 +34,11 @@ function mountView() {
 	return mount(Approvals, { global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } } })
 }
 
-beforeEach(() => setActivePinia(createPinia()))
+beforeEach(() => {
+	setActivePinia(createPinia())
+	decidedHasMore.value = false
+	decidedLoadMore.mockClear()
+})
 
 describe("Approvals — pending vs decided history", () => {
 	it("shows the actionable pending queue by default", () => {
@@ -55,5 +68,25 @@ describe("Approvals — pending vs decided history", () => {
 		// history is read-only: no select-all, no per-row checkbox, no bulk bar
 		expect(w.find('[data-testid="select-all"]').exists()).toBe(false)
 		expect(w.find('[data-testid="bulk-bar"]').exists()).toBe(false)
+	})
+
+	it("shows Load more only in the decided tab when more history is available, and paging fetches it", async () => {
+		decidedHasMore.value = true
+		const w = mountView()
+		// pending tab: no decided pagination control
+		expect(w.find('[data-testid="load-more"]').exists()).toBe(false)
+
+		await w.find('[data-testid="view-decided"]').trigger("click")
+		const btn = w.find('[data-testid="load-more"]')
+		expect(btn.exists()).toBe(true)
+		await btn.trigger("click")
+		expect(decidedLoadMore).toHaveBeenCalled()
+	})
+
+	it("hides Load more in the decided tab when the history is fully loaded", async () => {
+		decidedHasMore.value = false
+		const w = mountView()
+		await w.find('[data-testid="view-decided"]').trigger("click")
+		expect(w.find('[data-testid="load-more"]').exists()).toBe(false)
 	})
 })
