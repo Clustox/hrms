@@ -40,6 +40,51 @@
 			</Card>
 		</section>
 
+		<!-- Upcoming Events + Holidays: two parallel columns, before Policies. -->
+		<div class="grid gap-6" style="grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr))" data-testid="events-holidays">
+			<section class="flex flex-col gap-3">
+				<h2 class="text-base font-semibold">Upcoming events</h2>
+				<Card class="p-2 flex flex-col">
+					<div
+						v-for="e in events"
+						:key="e.name"
+						class="flex items-start gap-3 p-3 rounded-card hover:bg-muted transition"
+						data-testid="event"
+					>
+						<div class="flex flex-col items-center justify-center w-12 shrink-0 rounded-control bg-accent-soft-bg text-accent py-1.5">
+							<span class="text-[11px] font-semibold uppercase leading-none">{{ monthOf(e.event_date) }}</span>
+							<span class="text-lg font-bold leading-tight">{{ dayOf(e.event_date) }}</span>
+						</div>
+						<div class="flex flex-col min-w-0 flex-1">
+							<span class="text-sm font-medium leading-tight">{{ e.title }}</span>
+							<span class="text-xs text-ink-soft">{{ fmtDate(e.event_date) }}<template v-if="e.location"> · {{ e.location }}</template></span>
+							<span v-if="e.description" class="text-xs text-ink-soft mt-0.5 line-clamp-2">{{ e.description }}</span>
+						</div>
+					</div>
+					<div v-if="!events.length" class="px-4 py-6 text-center text-sm text-ink-soft">No upcoming events.</div>
+				</Card>
+			</section>
+
+			<section class="flex flex-col gap-3">
+				<h2 class="text-base font-semibold">Upcoming holidays</h2>
+				<Card class="p-2 flex flex-col">
+					<div
+						v-for="h in holidays"
+						:key="h.holiday_date + h.description"
+						class="flex items-center gap-3 p-3 rounded-card hover:bg-muted transition"
+						data-testid="holiday"
+					>
+						<Icon :path="ICON_CALENDAR" :size="18" class="text-accent shrink-0" />
+						<div class="flex flex-col min-w-0 flex-1">
+							<span class="text-sm font-medium leading-tight truncate">{{ h.description }}</span>
+							<span class="text-xs text-ink-soft">{{ h.label }}</span>
+						</div>
+					</div>
+					<div v-if="!holidays.length" class="px-4 py-6 text-center text-sm text-ink-soft">No upcoming holidays.</div>
+				</Card>
+			</section>
+		</div>
+
 		<!-- Policies + Processes: icon tiles. -->
 		<div class="grid gap-6" style="grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr))">
 			<section class="flex flex-col gap-3">
@@ -146,10 +191,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useResource } from "@/data/useResource"
+import { useSessionStore } from "@/stores/session"
 import { mountProbe } from "@/dev/mountProbe"
-import { resolveHubLink, realContacts, peopleTeam, directoryDepartments } from "@/utils/peopleHub"
+import { resolveHubLink, realContacts, peopleTeam, directoryDepartments, upcomingHolidays } from "@/utils/peopleHub"
 import { iconPath } from "@/utils/peopleHubIcons"
 import Card from "@/components/ui/Card.vue"
 import Avatar from "@/components/ui/Avatar.vue"
@@ -169,6 +215,26 @@ const contacts = computed(() => realContacts(hub.value.contacts))
 const team = computed(() => peopleTeam(contacts.value))
 const departments = computed(() => directoryDepartments(contacts.value))
 const photos = computed(() => hub.value.photos || [])
+const events = computed(() => hub.value.events || [])
+
+// Upcoming public holidays, moved here from the Home page. Reuses the same
+// per-employee holiday feed; we show the next few on or after today.
+const session = useSessionStore()
+const todayISO = new Date().toLocaleDateString("en-CA")
+const holidaysRes = useResource({ url: "hrms.api.get_holidays_for_employee" })
+watch(
+	() => session.employee,
+	(emp) => {
+		if (emp) holidaysRes.fetch({ employee: emp })
+	},
+	{ immediate: true }
+)
+const holidays = computed(() => upcomingHolidays(holidaysRes.data.value, todayISO, 5))
+
+const fmtDate = (iso) =>
+	iso ? new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : ""
+const monthOf = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { month: "short" }) : "")
+const dayOf = (iso) => (iso ? new Date(iso).getDate() : "")
 
 const activeProcess = ref(null)
 const activePolicy = ref(null)
@@ -177,6 +243,7 @@ const linkOf = (url) => resolveHubLink(url)
 const ICON_ARROW = "M5 12h14M13 6l6 6-6 6"
 const ICON_EXT = "M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"
 const ICON_PHONE = "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L20 13l-5-2"
+const ICON_CALENDAR = "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4"
 
 onMounted(() => mountProbe("people-hub"))
 </script>

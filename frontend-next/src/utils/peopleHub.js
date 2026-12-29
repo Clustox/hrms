@@ -47,6 +47,22 @@ export function peopleTeam(contacts) {
 	return { head, members }
 }
 
+// Upcoming public holidays for the People Hub: the next `max` holidays on or
+// after `todayISO`, sorted ascending, each with a human label. Input is the raw
+// `get_holidays_for_employee` payload (rows of { holiday_date, description });
+// ISO "YYYY-MM-DD" strings sort correctly lexicographically.
+export function upcomingHolidays(holidays, todayISO, max = 5) {
+	return (holidays || [])
+		.filter((h) => h.holiday_date && h.holiday_date >= todayISO)
+		.sort((a, b) => (a.holiday_date < b.holiday_date ? -1 : a.holiday_date > b.holiday_date ? 1 : 0))
+		.slice(0, max)
+		.map((h) => ({
+			holiday_date: h.holiday_date,
+			description: h.description,
+			label: new Date(h.holiday_date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }),
+		}))
+}
+
 // "Who to ask": every non-HR contact, grouped by department. Group order and
 // within-group order follow first appearance in the (already sorted) input.
 export function directoryDepartments(contacts) {

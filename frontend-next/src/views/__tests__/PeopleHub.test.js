@@ -13,10 +13,12 @@ vi.mock("@/data/useResource", () => ({
 	},
 }))
 vi.mock("@/dev/mountProbe", () => ({ mountProbe: vi.fn() }))
+vi.mock("@/stores/session", () => ({ useSessionStore: () => ({ employee: "EMP-1" }) }))
 
 import PeopleHub from "@/views/PeopleHub.vue"
 
 const HUB_URL = "hrms.people_hub.api.get_hub"
+const HOLIDAYS_URL = "hrms.api.get_holidays_for_employee"
 const stubs = {
 	RouterLink: { template: "<a><slot /></a>" },
 	SideSheet: { template: "<div><slot /></div>" },
@@ -25,9 +27,10 @@ const stubs = {
 	PhotoSlider: { props: ["photos"], template: '<div data-testid="photo-slider">{{ photos.length }}</div>' },
 }
 
-function mountHub(hub) {
+function mountHub(hub, holidays = []) {
 	const w = mount(PeopleHub, { global: { stubs } })
 	resources[HUB_URL].data.value = hub
+	if (resources[HOLIDAYS_URL]) resources[HOLIDAYS_URL].data.value = holidays
 	return w
 }
 
@@ -45,7 +48,18 @@ const FULL = {
 		{ name: "c4", department: "Admin", person_name: "Admin Lady", role: "Office", email: "admin@x.com" },
 	],
 	photos: [{ name: "ph1", image: "/private/files/eid.jpg", caption: "Eid 2026", event: "Eid" }],
+	events: [
+		{ name: "e1", title: "Quarterly Town Hall", event_date: "2099-01-15", location: "Auditorium" },
+		{ name: "e2", title: "Family Day", event_date: "2099-02-20", location: "" },
+	],
 }
+
+// Holidays feed is filtered to future-or-today in the view; use far-future dates
+// so the fixture is independent of the real clock.
+const HOLIDAYS = [
+	{ holiday_date: "2099-01-01", description: "New Year" },
+	{ holiday_date: "2099-03-23", description: "Pakistan Day" },
+]
 
 beforeEach(() => {
 	for (const k of Object.keys(resources)) delete resources[k]
@@ -74,6 +88,31 @@ describe("PeopleHub", () => {
 		await w.vm.$nextTick()
 		expect(w.findAll('[data-testid="policy"]').length).toBe(2)
 		expect(w.findAll('[data-testid="process"]').length).toBe(1)
+	})
+
+	it("renders upcoming events and holidays in a parallel section before policies", async () => {
+		const w = mountHub(FULL, HOLIDAYS)
+		await w.vm.$nextTick()
+		const section = w.find('[data-testid="events-holidays"]')
+		expect(section.exists()).toBe(true)
+		const eventEls = w.findAll('[data-testid="event"]')
+		expect(eventEls.length).toBe(2)
+		expect(eventEls[0].text()).toContain("Quarterly Town Hall")
+		expect(eventEls[0].text()).toContain("Auditorium")
+		const holidayEls = w.findAll('[data-testid="holiday"]')
+		expect(holidayEls.length).toBe(2)
+		expect(holidayEls[0].text()).toContain("New Year")
+		// Events/holidays come before Policies in document order.
+		expect(w.html().indexOf('data-testid="events-holidays"')).toBeLessThan(w.html().indexOf('data-testid="policy"'))
+	})
+
+	it("shows empty states when there are no events or holidays", async () => {
+		const w = mountHub({ ...FULL, events: [] }, [])
+		await w.vm.$nextTick()
+		expect(w.findAll('[data-testid="event"]').length).toBe(0)
+		expect(w.findAll('[data-testid="holiday"]').length).toBe(0)
+		expect(w.text()).toContain("No upcoming events.")
+		expect(w.text()).toContain("No upcoming holidays.")
 	})
 
 	it("opens a policy with a document in the in-app viewer, not a new tab", async () => {
