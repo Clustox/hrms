@@ -44,7 +44,7 @@
 						class="h-[52px] px-5 rounded-button font-semibold text-[15px] flex items-center gap-2.5 active:scale-[0.97] transition-transform disabled:opacity-60"
 						:class="checkin.isCheckedIn.value ? 'border border-line-control bg-surface text-ink' : 'bg-accent text-white'"
 						:disabled="checkin.pending.value"
-						@click="checkin.toggle()"
+						@click="checkin.requestToggle()"
 					>
 						{{ checkin.isCheckedIn.value ? "Check out" : "Check in" }}
 					</button>
@@ -111,6 +111,38 @@
 		</section>
 
 	</div>
+
+	<!-- Confirm before recording a punch: the user sees the time and must confirm,
+	     and a failure stays visible instead of silently reverting. -->
+	<Dialog
+		:open="checkin.promptOpen.value"
+		:title="checkin.promptAction.value === 'out' ? 'Check out?' : 'Check in?'"
+		@close="checkin.cancel()"
+	>
+		<div class="flex flex-col gap-4" data-testid="checkin-confirm">
+			<p class="text-sm text-ink-soft">
+				{{ checkin.promptAction.value === 'out' ? 'Record your check-out at' : 'Record your check-in at' }}
+			</p>
+			<div class="flex flex-col items-center gap-0.5 py-2">
+				<span class="font-display text-4xl font-semibold tracking-tight tabular-nums" data-testid="confirm-time">{{ liveTime }}</span>
+				<span class="text-[13px] text-ink-soft">{{ liveDate }}</span>
+			</div>
+			<p
+				v-if="checkin.error.value"
+				class="text-sm rounded-control px-3 py-2"
+				style="background: var(--danger-bg); color: var(--danger-text)"
+				data-testid="confirm-error"
+			>
+				{{ checkin.error.value }}
+			</p>
+			<div class="flex gap-3 justify-end">
+				<Button variant="ghost" data-testid="confirm-cancel" :disabled="checkin.submitting.value" @click="checkin.cancel()">Cancel</Button>
+				<Button variant="solid" data-testid="confirm-record" :disabled="checkin.submitting.value" @click="checkin.confirm()">
+					{{ checkin.submitting.value ? "Recording…" : (checkin.promptAction.value === 'out' ? "Check out" : "Check in") }}
+				</Button>
+			</div>
+		</div>
+	</Dialog>
 </template>
 
 <script setup>
@@ -129,6 +161,7 @@ import { canCheckin, checkinGateNote } from "@/utils/checkinGate"
 import { mountProbe } from "@/dev/mountProbe"
 import Card from "@/components/ui/Card.vue"
 import Button from "@/components/ui/Button.vue"
+import Dialog from "@/components/overlay/Dialog.vue"
 import StatCard from "@/components/ui/StatCard.vue"
 import WeekBars from "@/components/ui/WeekBars.vue"
 import QuickActionTile from "@/components/ui/QuickActionTile.vue"
@@ -192,6 +225,23 @@ const checkin = useCheckin({
 })
 const clock = useShiftClock(checkin.clockSource)
 const progress = computed(() => shiftProgress(clock.elapsed.value, TARGET))
+
+// Live clock shown in the check-in/out confirmation dialog (ticks only while open).
+const liveClock = ref(new Date())
+let clockTimer = null
+watch(
+	() => checkin.promptOpen.value,
+	(open) => {
+		clearInterval(clockTimer)
+		if (open) {
+			liveClock.value = new Date()
+			clockTimer = setInterval(() => (liveClock.value = new Date()), 1000)
+		}
+	}
+)
+onBeforeUnmount(() => clearInterval(clockTimer))
+const liveTime = computed(() => liveClock.value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }))
+const liveDate = computed(() => liveClock.value.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))
 const inLabel = computed(() => {
 	const t = checkin.currentTime.value
 	if (!t) return "Not checked in"
