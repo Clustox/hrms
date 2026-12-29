@@ -22,6 +22,7 @@ const stubs = {
 	SideSheet: { template: "<div><slot /></div>" },
 	ClustoxLogo: { template: "<svg />" },
 	PdfViewer: { props: ["url", "title"], template: '<div data-testid="pdf-viewer">{{ url }}</div>' },
+	PhotoSlider: { props: ["photos"], template: '<div data-testid="photo-slider">{{ photos.length }}</div>' },
 }
 
 function mountHub(hub) {
@@ -117,10 +118,13 @@ describe("PeopleHub", () => {
 		expect(email.attributes("href")).toBe("mailto:it@x.com")
 	})
 
-	it("renders the gallery at the bottom when photos exist", async () => {
+	it("renders the culture slider (not a grid gallery) when photos exist", async () => {
 		const w = mountHub(FULL)
 		await w.vm.$nextTick()
-		expect(w.find('[data-testid="gallery"]').exists()).toBe(true)
+		expect(w.find('[data-testid="culture-slider"]').exists()).toBe(true)
+		expect(w.find('[data-testid="photo-slider"]').exists()).toBe(true)
+		// The old bottom grid gallery is gone.
+		expect(w.find('[data-testid="gallery"]').exists()).toBe(false)
 	})
 
 	it("styles the process body via a defined prose-hub class", async () => {
@@ -138,11 +142,11 @@ describe("PeopleHub", () => {
 		expect(css).toMatch(/\.prose-hub\b/)
 	})
 
-	it("hides cover image, gallery, team, and departments when data is empty", async () => {
+	it("hides cover image, slider, team, and departments when data is empty", async () => {
 		const w = mountHub({ settings: {}, policies: [], processes: [], contacts: [], photos: [] })
 		await w.vm.$nextTick()
 		expect(w.find('[data-testid="cover-image"]').exists()).toBe(false)
-		expect(w.find('[data-testid="gallery"]').exists()).toBe(false)
+		expect(w.find('[data-testid="culture-slider"]').exists()).toBe(false)
 		expect(w.find('[data-testid="team-head"]').exists()).toBe(false)
 		expect(w.find('[data-testid="department"]').exists()).toBe(false)
 	})

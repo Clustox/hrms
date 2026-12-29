@@ -81,6 +81,12 @@
 			</section>
 		</div>
 
+		<!-- Culture: auto-advancing photo slider. Hidden when empty. -->
+		<section v-if="photos.length" class="flex flex-col gap-3" data-testid="culture-slider">
+			<h2 class="text-base font-semibold">Life at Clustox</h2>
+			<PhotoSlider :photos="photos" />
+		</section>
+
 		<!-- Who to ask: non-HR contacts grouped by department. -->
 		<section v-if="departments.length" class="flex flex-col gap-3">
 			<h2 class="text-base font-semibold">Who to ask</h2>
@@ -101,17 +107,6 @@
 						</div>
 					</div>
 				</Card>
-			</div>
-		</section>
-
-		<!-- Gallery: team event photos, at the bottom. Hidden when empty. -->
-		<section v-if="photos.length" class="flex flex-col gap-3" data-testid="gallery">
-			<h2 class="text-base font-semibold">Gallery</h2>
-			<div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr))">
-				<figure v-for="ph in photos" :key="ph.name" class="rounded-card border border-line bg-surface overflow-hidden">
-					<img :src="ph.image" :alt="ph.caption || ph.event || ''" class="w-full h-36 object-cover" />
-					<figcaption v-if="ph.caption || ph.event" class="p-2 text-xs text-ink-soft truncate">{{ ph.caption || ph.event }}</figcaption>
-				</figure>
 			</div>
 		</section>
 
@@ -161,6 +156,7 @@ import Avatar from "@/components/ui/Avatar.vue"
 import Icon from "@/components/ui/Icon.vue"
 import SideSheet from "@/components/overlay/SideSheet.vue"
 import PdfViewer from "@/components/people/PdfViewer.vue"
+import PhotoSlider from "@/components/people/PhotoSlider.vue"
 import ClustoxLogo from "@/components/icons/ClustoxLogo.vue"
 
 const res = useResource({ url: "hrms.people_hub.api.get_hub", auto: true })
