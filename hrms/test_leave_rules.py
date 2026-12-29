@@ -140,3 +140,55 @@ class TestBackdateApproverBypass(FrappeTestCase):
         frappe.db.set_value("Employee", self.emp, "user_id", frappe.session.user)  # applicant == saver
         with self.assertRaises(frappe.ValidationError):
             validate_backdate_limit(self._app(-10))
+
+
+class TestStuckLeaveFlagging(FrappeTestCase):
+    """A leave left Approved-but-draft that can never submit (e.g. approved beyond
+    the employee's balance) must be surfaced ONCE and then stay quiet -- not
+    error-logged on every scheduler tick. These guard that throttling."""
+
+    def test_flag_opens_a_todo_and_logs_once_when_not_yet_flagged(self):
+        from unittest.mock import patch, MagicMock
+        import hrms.leave_rules as lr
+
+        todo = MagicMock()
+        with patch.object(lr.frappe.db, "exists", return_value=False) as m_exists, patch.object(
+            lr.frappe.db, "get_value", return_value="approver@example.com"
+        ), patch.object(lr.frappe, "log_error") as m_log, patch.object(
+            lr.frappe, "get_doc", return_value=todo
+        ) as m_getdoc, patch.object(lr.frappe.db, "commit"):
+            lr.flag_stuck_leave("HR-LAP-TEST-1")
+
+        m_exists.assert_called_once()  # checked for an existing open ToDo first
+        m_log.assert_called_once()  # logged exactly once
+        todo.insert.assert_called_once()  # opened a ToDo
+        created = m_getdoc.call_args.args[0]
+        self.assertEqual(created["doctype"], "ToDo")
+        self.assertEqual(created["reference_name"], "HR-LAP-TEST-1")
+        self.assertEqual(created["allocated_to"], "approver@example.com")
+
+    def test_flag_is_silent_when_a_todo_is_already_open(self):
+        from unittest.mock import patch
+        import hrms.leave_rules as lr
+
+        with patch.object(lr.frappe.db, "exists", return_value=True), patch.object(
+            lr.frappe, "log_error"
+        ) as m_log, patch.object(lr.frappe, "get_doc") as m_getdoc:
+            lr.flag_stuck_leave("HR-LAP-TEST-1")
+
+        m_log.assert_not_called()  # no repeat log while the ToDo is open
+        m_getdoc.assert_not_called()  # no duplicate ToDo
+
+    def test_submit_approved_drafts_flags_instead_of_raising_on_failure(self):
+        from unittest.mock import patch
+        import hrms.leave_rules as lr
+
+        with patch.object(lr.frappe, "get_all", return_value=["HR-LAP-TEST-1"]), patch.object(
+            lr, "submit_approved_leave", side_effect=Exception("Insufficient leave balance")
+        ), patch.object(lr.frappe.db, "rollback") as m_rb, patch.object(
+            lr, "flag_stuck_leave"
+        ) as m_flag:
+            lr.submit_approved_drafts()  # must not raise
+
+        m_rb.assert_called_once()  # bad leave rolled back
+        m_flag.assert_called_once_with("HR-LAP-TEST-1")  # and flagged, not re-raised

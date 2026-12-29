@@ -244,6 +244,51 @@ def submit_approved_leave(leave):
         doc.submit()
 
 
+def _stuck_leave_already_flagged(name):
+    """True once an open ToDo exists for this leave. The ToDo is both the HR
+    signal and the de-dup key: while it is open we neither re-log nor re-notify."""
+    return bool(
+        frappe.db.exists(
+            "ToDo",
+            {"reference_type": "Leave Application", "reference_name": name, "status": "Open"},
+        )
+    )
+
+
+def flag_stuck_leave(name):
+    """Surface a leave that stays Approved-but-draft because submit keeps failing
+    (most often: approved beyond the employee's balance).
+
+    Without this, submit_approved_drafts retries -- and error-logs -- such a leave
+    on EVERY scheduler tick, forever (one real case logged 5k+ errors). Here we
+    log the failure once and open a single High-priority ToDo for the approver;
+    while that ToDo is open we stay silent, so a permanently-stuck leave can't
+    spam the Error Log. The approver resolves it (fix balance and it submits on
+    the next tick, or reject it) and closes the ToDo."""
+    if _stuck_leave_already_flagged(name):
+        return
+    frappe.log_error(title=f"auto-submit approved leave {name} failed", message=frappe.get_traceback())
+    approver = frappe.db.get_value("Leave Application", name, "leave_approver")
+    todo = frappe.get_doc(
+        {
+            "doctype": "ToDo",
+            "reference_type": "Leave Application",
+            "reference_name": name,
+            "allocated_to": approver,
+            "priority": "High",
+            "description": (
+                f"Leave {name} is approved but could not be finalised automatically "
+                "(it fails validation on submit -- most often insufficient leave "
+                "balance). Open it and either resolve the issue and submit it, or "
+                "reject it."
+            ),
+        }
+    )
+    todo.flags.ignore_permissions = True
+    todo.insert(ignore_permissions=True)
+    frappe.db.commit()
+
+
 def submit_approved_drafts():
     """Scheduler ("all" event): finalise any leave left as Approved-but-draft.
 
@@ -254,14 +299,16 @@ def submit_approved_drafts():
     "all" event runs on every scheduler tick). Only approvers can reach the
     Approved status (the applicant's status options are restricted), so
     finalising here is safe. Each leave is committed/rolled back on its own so
-    one bad leave (e.g. insufficient balance) can't block the rest."""
+    one bad leave (e.g. insufficient balance) can't block the rest -- and a leave
+    that can NEVER submit is flagged once (flag_stuck_leave) instead of being
+    retried-and-logged on every tick."""
     for name in frappe.get_all("Leave Application", {"status": "Approved", "docstatus": 0}, pluck="name"):
         try:
             submit_approved_leave(name)
             frappe.db.commit()
         except Exception:
             frappe.db.rollback()
-            frappe.log_error(title=f"auto-submit approved leave {name} failed", message=frappe.get_traceback())
+            flag_stuck_leave(name)
 
 
 HR_ROLES = {"HR Manager", "HR User", "System Manager"}
