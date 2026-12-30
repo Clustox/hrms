@@ -28,7 +28,10 @@ export function cancelDoc(doctype, name) {
 }
 
 // Withdraw a not-yet-approved draft: status -> Cancelled, docstatus stays 0,
-// no ledger entry (mirrors the old FormView draftWithdraw path).
+// no ledger entry. `status` is a permlevel-1 field (only HR/approvers may write
+// it), so a plain set_value from the owner is silently dropped. Go through a
+// whitelisted self-service method that verifies ownership + draft state and
+// cancels it with elevated permission (it can only ever set Cancelled).
 export function withdrawDraft(doctype, name) {
-	return call("frappe.client.set_value", { doctype, name, fieldname: { status: "Cancelled" } })
+	return call("hrms.api.withdraw_draft_request", { doctype, name })
 }
