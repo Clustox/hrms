@@ -1015,6 +1015,37 @@ def get_leave_applications(
 
 
 @frappe.whitelist()
+def withdraw_draft_request(doctype: str, name: str) -> str:
+	"""Self-service withdraw of an employee's own *unapproved* request.
+
+	The `status` field on Leave Application is permlevel-1 (only HR / Leave
+	Approver / Team Lead may write it), so the PWA's old
+	`frappe.client.set_value(status="Cancelled")` was silently dropped for the
+	owner -- the save succeeded but the field reverted, leaving the leave stuck at
+	"Pending". This verifies the caller owns the draft and then cancels it with
+	elevated permission. It can only ever set the status to "Cancelled" (never
+	"Approved"/"Rejected") on the user's own docstatus=0 draft, so it grants an
+	employee nothing they shouldn't have. No ledger entry -- the draft was never
+	submitted.
+	"""
+	if doctype not in ("Leave Application", "Attendance Request"):
+		frappe.throw(_("{0} cannot be withdrawn this way.").format(doctype))
+
+	doc = frappe.get_doc(doctype, name)
+	if doc.owner != frappe.session.user:
+		frappe.throw(_("You can only withdraw your own request."), frappe.PermissionError)
+	if doc.docstatus != 0:
+		frappe.throw(_("Only a pending (unapproved) request can be withdrawn."))
+	if doc.status == "Cancelled":
+		return "Cancelled"
+
+	doc.db_set("status", "Cancelled")
+	if hasattr(doc, "publish_update"):
+		doc.publish_update()
+	return "Cancelled"
+
+
+@frappe.whitelist()
 def get_leave_balance_map() -> dict[str, dict[str, float]]:
 	"""
 	Returns a map of leave type and balance details like:

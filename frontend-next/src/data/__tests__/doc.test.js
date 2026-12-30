@@ -56,13 +56,14 @@ describe("doc lifecycle data layer", () => {
 		expect(call).toHaveBeenCalledWith("frappe.client.cancel", { doctype: "Leave Application", name: "LV1" })
 	})
 
-	it("withdrawDraft sets status Cancelled via set_value", async () => {
-		call.mockResolvedValue(null)
+	it("withdrawDraft calls the self-service withdraw endpoint", async () => {
+		// status is a permlevel-1 field, so a plain set_value is silently dropped
+		// for the owner; go through a whitelisted method that cancels the draft safely.
+		call.mockResolvedValue("Cancelled")
 		await withdrawDraft("Leave Application", "LV1")
-		expect(call).toHaveBeenCalledWith("frappe.client.set_value", {
+		expect(call).toHaveBeenCalledWith("hrms.api.withdraw_draft_request", {
 			doctype: "Leave Application",
 			name: "LV1",
-			fieldname: { status: "Cancelled" },
 		})
 	})
 })
