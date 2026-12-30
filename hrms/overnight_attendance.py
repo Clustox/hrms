@@ -73,15 +73,22 @@ def relink_and_reconcile(from_date):
 		current = open_session.get(emp)
 		if current is None or (when - current["start"]).total_seconds() > SESSION_MAX_HOURS * 3600:
 			start = get_datetime(log.shift_start) if log.shift_start else when
-			current = open_session[emp] = {"start": start, "anchor": log, "logs": []}
+			current = open_session[emp] = {"start": start, "logs": []}
 			sessions.append(current)
 		current["logs"].append(log)
 
 	for session in sessions:
-		anchor = session["anchor"]
-		if not anchor.shift or len(session["logs"]) < 2:
+		logs = session["logs"]
+		# The session's shift comes from whichever punch carries one -- NOT necessarily
+		# the first punch. An early arrival before the shift's check-in window is stored
+		# off-shift (shift unset), so anchoring on logs[0] would skip the whole session
+		# and leave a genuine post-midnight check-out attributed to the wrong day.
+		anchor = next((log for log in logs if log.shift), None)
+		if not anchor or len(logs) < 2:
 			continue
-		for log in session["logs"][1:]:
+		for log in logs:
+			if log is anchor:
+				continue
 			if log.shift != anchor.shift or log.shift_start != anchor.shift_start or log.offshift:
 				frappe.db.set_value(
 					"Employee Checkin",
@@ -101,11 +108,11 @@ def relink_and_reconcile(from_date):
 					offshift=0,
 				)
 				log["relinked"] = True
-		reconcile_session(session)
+		reconcile_session(session, anchor)
 
 
-def reconcile_session(session):
-	anchor, logs = session["anchor"], session["logs"]
+def reconcile_session(session, anchor):
+	logs = session["logs"]
 	att_date = getdate(anchor.shift_start)
 	existing = frappe.db.get_value(
 		"Attendance",
@@ -115,14 +122,14 @@ def reconcile_session(session):
 	)
 	stray = {l.attendance for l in logs if l.attendance and (not existing or l.attendance != existing.name)}
 
-	# Only act when the day's Attendance was computed from this session's first punch
-	# (it is linked to it) and a later punch is not yet accounted for. Once every
+	# Only act when the day's Attendance was computed from this session's shift anchor
+	# (it is linked to it) and another punch is not yet accounted for. Once every
 	# punch is linked this stops, and an Attendance that HR created or edited by
 	# hand (its punches never linked to it) is never overwritten.
 	unaccounted = bool(
 		existing
 		and anchor.attendance == existing.name
-		and any(l.get("relinked") or l.attendance != existing.name for l in logs[1:])
+		and any(l.get("relinked") or l.attendance != existing.name for l in logs if l is not anchor)
 	)
 
 	if (

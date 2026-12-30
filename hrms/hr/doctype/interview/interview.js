@@ -16,6 +16,7 @@ frappe.ui.form.on("Interview", {
 		});
 
 		frm.trigger("add_custom_buttons");
+		frm.trigger("add_availability_button");
 		if (frm.doc.__islocal) return;
 
 		frappe.run_serially([
@@ -24,16 +25,69 @@ frappe.ui.form.on("Interview", {
 		]);
 	},
 
+	add_availability_button: function (frm) {
+		// ATS: who is busy on the interview's day, from Frappe and from Google Calendar
+		if (frm.doc.docstatus === 2) return;
+		frm.add_custom_button(__("Check Availability"), () => {
+			const interviewers = (frm.doc.interview_details || []).map((row) => row.interviewer).filter(Boolean);
+			if (!frm.doc.scheduled_on || !interviewers.length) {
+				return frappe.msgprint(__("Set the date and add the interviewers first."));
+			}
+			frappe
+				.xcall("hrms.ats.interview_calendar.get_availability", {
+					interviewers,
+					scheduled_on: frm.doc.scheduled_on,
+					interview: frm.is_new() ? null : frm.doc.name,
+				})
+				.then((r) => {
+					const e = frappe.utils.escape_html;
+					const rows = interviewers
+						.map((who) => {
+							const slots = r.slots.filter((s) => s.who === who);
+							const hidden = r.hidden.includes(who);
+							const body = slots.length
+								? slots.map((s) => `<div>${e(s.from)} - ${e(s.to)} &nbsp; <span class="text-muted">${e(s.title)} · ${e(s.source)}</span></div>`).join("")
+								: `<span class="text-success">${__("Free all day")}</span>`;
+							const note = hidden ? `<br><span class="text-muted small">${__("Google would not show this calendar")}</span>` : "";
+							return `<tr><td style="padding:6px 12px 6px 0;vertical-align:top"><b>${e(who)}</b>${note}</td><td style="padding:6px 0">${body}</td></tr>`;
+						})
+						.join("");
+					const warning = r.google_connected
+						? ""
+						: `<p class="text-muted small">${__("Your Google Calendar is not connected, so only Frappe events are shown.")}</p>`;
+					frappe.msgprint({
+						title: __("Availability on {0}", [frappe.datetime.str_to_user(frm.doc.scheduled_on)]),
+						message: `${warning}<table>${rows}</table>`,
+						wide: true,
+					});
+				});
+		});
+	},
+
 	add_custom_buttons: async function (frm) {
 		if (frm.doc.docstatus === 2 || frm.doc.__islocal) return;
 
-		if (frm.doc.status === "Pending") {
+		if (frm.doc.resume_link) {
+			frm.add_custom_button(__("View Resume"), () => window.open(frm.doc.resume_link, "_blank", "noopener"));
+		}
+
+		if (frm.doc.status === "Pending" && frm.perm[0] && frm.perm[0].write) {
 			frm.add_custom_button(
 				__("Reschedule Interview"),
 				function () {
 					frm.events.show_reschedule_dialog(frm);
 					frm.refresh();
 				},
+				__("Actions"),
+			);
+		} else if (
+			frm.doc.status === "Pending" &&
+			(frm.doc.interview_details || []).some((r) => r.interviewer === frappe.session.user)
+		) {
+			// a read-only interviewer cannot move the interview, but can ask the recruiter to
+			frm.add_custom_button(
+				__("Request Reschedule"),
+				() => frm.events.show_request_reschedule_dialog(frm),
 				__("Actions"),
 			);
 		}
@@ -80,6 +134,35 @@ frappe.ui.form.on("Interview", {
 				frm.refresh();
 			},
 		});
+	},
+
+	show_request_reschedule_dialog: function (frm) {
+		const d = new frappe.ui.Dialog({
+			title: __("Request Reschedule"),
+			fields: [
+				{ label: __("Reason"), fieldname: "reason", fieldtype: "Small Text", reqd: 1 },
+				{
+					label: __("Preferred time (optional)"),
+					fieldname: "preferred_time",
+					fieldtype: "Data",
+					description: __("For example: Thursday afternoon"),
+				},
+			],
+			primary_action_label: __("Send Request"),
+			primary_action(values) {
+				frappe
+					.call({
+						method: "hrms.ats.reschedule_request.request_reschedule",
+						args: { interview: frm.doc.name, ...values },
+					})
+					.then(() => {
+						d.hide();
+						frappe.show_alert({ message: __("Your request was sent to the recruiter."), indicator: "green" });
+						frm.reload_doc();
+					});
+			},
+		});
+		d.show();
 	},
 
 	show_reschedule_dialog: function (frm) {
@@ -146,8 +229,8 @@ frappe.ui.form.on("Interview", {
 				{
 					fieldname: "result",
 					fieldtype: "Select",
-					options: ["", "Cleared", "Rejected"],
-					label: __("Result"),
+					options: ["", "Recommend", "Reject", "Not Recommend"], // ATS: the recommendation
+					label: __("Recommendation"),
 					reqd: 1,
 				},
 				{

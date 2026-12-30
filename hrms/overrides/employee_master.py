@@ -27,6 +27,22 @@ class EmployeeMaster(Employee):
 
 		self.employee = self.name
 
+	def after_insert(self):
+		"""Clustox: "Create User Automatically" on save. ERPNext inserts the User with the caller's own
+		permissions, and HR roles cannot create a User, so saving the form failed with "No permission for
+		User". Use the same function as the Create User button, which creates it as the system and gives
+		the Employee role only."""
+		if not self.create_user_automatically or self.user_id:
+			return
+
+		from hrms.overrides.employee_user import create_user
+
+		create_user(
+			employee=self.name,
+			email=self.prefered_email or self.company_email or self.personal_email,
+			create_user_permission=self.create_user_permission,
+		)
+
 
 def validate_onboarding_process(doc, method=None):
 	"""Validates Employee Creation for linked Employee Onboarding"""
@@ -59,8 +75,12 @@ def update_job_applicant_and_offer(doc, method=None):
 		return
 
 	applicant_status_before_change = frappe.db.get_value("Job Applicant", doc.job_applicant, "status")
+	# a normal save (not a raw db write) so the pipeline stage follows. Always called: an applicant
+	# at Offer Accepted already has the status Accepted but still has to move on to Hired.
+	from hrms.ats.pipeline import set_applicant_status
+
+	set_applicant_status(doc.job_applicant, "Accepted", source="System")
 	if applicant_status_before_change != "Accepted":
-		frappe.db.set_value("Job Applicant", doc.job_applicant, "status", "Accepted")
 		frappe.msgprint(
 			_("Updated the status of linked Job Applicant {0} to {1}").format(
 				get_link_to_form("Job Applicant", doc.job_applicant), frappe.bold(_("Accepted"))
