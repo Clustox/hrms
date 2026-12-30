@@ -39,7 +39,7 @@ POLICY_LEAVE_TYPES = (
 
 class TestNoAdvanceNotice(FrappeTestCase):
     """No leave type needs advance notice: leave can be applied for any time before its start date, and
-    up to 7 days after it. (Marriage Leave used to need 45 days' notice.)"""
+    up to 60 days after it. (Marriage Leave used to need 45 days' notice.)"""
 
     def setUp(self):
         self.emp = frappe.get_all("Employee", filters={"status": "Active"}, limit=1)[0].name
@@ -89,20 +89,21 @@ class TestNoAdvanceNotice(FrappeTestCase):
     def test_marriage_leave_can_start_tomorrow(self):
         validate_leave_application(self._app("Marriage Leave", 1))
 
-    def test_apply_up_to_7_days_after_the_start_date_for_every_type(self):
+    def test_apply_up_to_60_days_after_the_start_date_for_every_type(self):
         from hrms.leave_rules import validate_backdate_limit
 
         for leave_type in frappe.get_all("Leave Type", pluck="name"):
-            validate_backdate_limit(self._app(leave_type, -7))  # 7 days after the start: allowed
+            validate_backdate_limit(self._app(leave_type, -60))  # 60 days after the start: allowed
+            validate_backdate_limit(self._app(leave_type, -30))
             validate_backdate_limit(self._app(leave_type, -1))
             validate_backdate_limit(self._app(leave_type, 5))  # before the start: allowed
 
-    def test_more_than_7_days_after_the_start_date_is_still_blocked(self):
+    def test_more_than_60_days_after_the_start_date_is_still_blocked(self):
         from hrms.leave_rules import validate_backdate_limit
 
         for leave_type in frappe.get_all("Leave Type", pluck="name"):
             with self.assertRaises(frappe.ValidationError, msg=leave_type):
-                validate_backdate_limit(self._app(leave_type, -8))
+                validate_backdate_limit(self._app(leave_type, -61))
 
 
 class TestBackdateApproverBypass(FrappeTestCase):
@@ -140,6 +141,45 @@ class TestBackdateApproverBypass(FrappeTestCase):
         frappe.db.set_value("Employee", self.emp, "user_id", frappe.session.user)  # applicant == saver
         with self.assertRaises(frappe.ValidationError):
             validate_backdate_limit(self._app(-10))
+
+
+class TestSandwichRuleRemoved(FrappeTestCase):
+    """The sandwich-leave rule (Casual leave on BOTH sides of a holiday/weekend run)
+    has been removed per HR. A Casual leave whose neighbouring days are holidays --
+    even with another leave beyond the holiday run -- must no longer be blocked. The
+    separate Casual-adjacency rule (§6: cannot abut a NAMED public holiday or a leave
+    on the immediately adjacent day) is unchanged, so this scenario has weekends (not
+    named public holidays) adjacent and no leave on the immediately adjacent day."""
+
+    def test_casual_bridging_a_weekend_with_leave_beyond_is_allowed(self):
+        from unittest.mock import patch
+        import hrms.leave_rules as lr
+
+        doc = frappe._dict({
+            "doctype": "Leave Application", "name": "new", "employee": "EMP-TEST",
+            "leave_type": "Casual Leave", "half_day": 0,
+            "from_date": "2026-11-13", "to_date": "2026-11-13", "total_leave_days": 1,
+        })
+        # a confirmed, non-resigning employee, so only the Casual adjacency/sandwich
+        # paths are in play
+        emp = frappe._dict({
+            "gender": "Male", "date_of_joining": "2020-01-01",
+            "final_confirmation_date": "2020-04-01", "relieving_date": None,
+        })
+        # neighbouring days are ordinary weekends (not named public holidays) and no
+        # leave sits on the immediately adjacent day -- so §6 passes; the only thing
+        # that used to block this was the (now removed) sandwich rule.
+        with patch.object(lr, "_bypass", return_value=False), patch.object(
+            lr.frappe, "get_doc", return_value=emp
+        ), patch.object(lr, "_holiday_list", return_value="HL"), patch.object(
+            lr, "_is_public_holiday", return_value=False
+        ), patch.object(lr, "_other_leave_on", return_value=False):
+            lr.validate_leave_application(doc)  # must not raise -- sandwich rule is gone
+
+    def test_module_no_longer_defines_the_sandwich_helper(self):
+        import hrms.leave_rules as lr
+
+        self.assertFalse(hasattr(lr, "_sandwiched_on"))
 
 
 class TestStuckLeaveFlagging(FrappeTestCase):

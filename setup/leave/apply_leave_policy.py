@@ -53,8 +53,11 @@ LEAVE_TYPES = {
     ),
     "Religious Leave": dict(max_leaves_allowed=5, is_carry_forward=0, include_holiday=0),
     "Maternity Leave": dict(
-        max_leaves_allowed=30, is_carry_forward=0, applicable_after=182, include_holiday=0,
-    ),  # 6 weeks working days; female (HR-enforced)
+        max_leaves_allowed=42, is_carry_forward=0, applicable_after=182, include_holiday=1,
+    ),  # 6 weeks PAID, calendar days (incl. weekends); female (HR-enforced)
+    "Maternity Leave (Unpaid)": dict(
+        max_leaves_allowed=42, is_lwp=1, is_carry_forward=0, applicable_after=182, include_holiday=1,
+    ),  # 6 weeks UNPAID, calendar days -> 12 weeks total maternity; female (HR-enforced)
     "Paternity Leave": dict(max_leaves_allowed=3, is_carry_forward=0, include_holiday=0),
     "Marriage Leave": dict(max_leaves_allowed=5, is_carry_forward=0, include_holiday=0),
     "Bereavement Leave": dict(max_leaves_allowed=2, is_carry_forward=0, include_holiday=1),  # 2 calendar days

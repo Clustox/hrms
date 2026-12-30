@@ -28,7 +28,10 @@ TO_DATE = f"{YEAR}-12-31"
 LEAVE_TYPE_UPDATES = {
     "Casual Leave": {"max_leaves_allowed": 7},
     "Marriage Leave": {"max_leaves_allowed": 3},
-    "Maternity Leave": {"max_leaves_allowed": 84, "applicable_after": 365},  # 12 calendar weeks
+    # Maternity split into 6 wks PAID + 6 wks UNPAID (see leave_rules / apply_leave_policy);
+    # paid portion is 6 calendar weeks. The unpaid "Maternity Leave (Unpaid)" type is
+    # created/configured by the maternity-split migration, not here.
+    "Maternity Leave": {"max_leaves_allowed": 42, "applicable_after": 365, "include_holiday": 1},  # 6 calendar weeks, paid
     "Annual Leave": {
         "max_leaves_allowed": 15,          # 10 new + up to 5 carried
         "applicable_after": 182,           # 6-month gate

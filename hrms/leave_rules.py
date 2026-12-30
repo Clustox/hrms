@@ -8,8 +8,6 @@ does not enforce natively are implemented here:
   * probation (first 90 days): Casual blocked, Sick capped at 2
   * no leave during the notice/resignation period
   * Casual cannot be combined with another leave or an adjacent holiday
-  * sandwich leave (leave immediately before AND after a holiday) not allowed
-    -- Casual Leave only
   * medical proof (attachment) required for Sick Leave over 2 days
   * Compensatory Off expires 1 month after it is earned
 
@@ -17,7 +15,7 @@ Enforcement = HARD BLOCK. Users holding an HR/override role bypass the rules
 only when applying on ANOTHER employee's behalf (approved exceptions /
 emergencies); their OWN leave always follows the policy. No leave type has an
 advance-notice requirement: leave can be applied for any time before its start
-date and up to 7 days after it (see validate_backdate_limit).
+date and up to 60 days after it (see validate_backdate_limit).
 """
 
 import frappe
@@ -27,14 +25,18 @@ from frappe.utils import add_days, date_diff, formatdate, getdate, today
 OVERRIDE_ROLES = {"HR Manager", "HR User", "System Manager", "Administrator"}
 PROBATION_DAYS = 90
 # Employees may record leave starting at most this many calendar days in the past.
-BACKDATE_LIMIT_DAYS = 7
+BACKDATE_LIMIT_DAYS = 60
 
 ANNUAL = "Annual Leave"
 SICK = "Sick Leave"
 CASUAL = "Casual Leave"
 COMP_OFF = "Compensatory Off"
 
-GENDER_REQUIRED = {"Maternity Leave": "Female", "Paternity Leave": "Male"}
+GENDER_REQUIRED = {
+    "Maternity Leave": "Female",
+    "Maternity Leave (Unpaid)": "Female",
+    "Paternity Leave": "Male",
+}
 
 
 def _bypass(doc) -> bool:
@@ -55,19 +57,12 @@ def _holiday_list(employee: str):
         return None
 
 
-def _is_holiday(hl, d) -> bool:
-    return bool(hl) and bool(
-        frappe.db.exists("Holiday", {"parent": hl, "holiday_date": getdate(d)})
-    )
-
-
 def _is_public_holiday(hl, d) -> bool:
     """A NAMED public holiday only (weekly_off=0), excluding ordinary weekends.
     Used for the Casual-leave adjacency rule: the Clustox holiday list stores
     every weekend as a weekly_off Holiday row, so treating those as "holidays"
-    would block almost every Monday/Friday Casual leave. Weekends still count
-    for the sandwich rule (via _is_holiday) -- bridging a weekend is the point
-    of a sandwich -- but not for plain Casual adjacency."""
+    would block almost every Monday/Friday Casual leave -- so only named public
+    holidays count for Casual adjacency, not ordinary weekends."""
     return bool(hl) and bool(
         frappe.db.exists(
             "Holiday", {"parent": hl, "holiday_date": getdate(d), "weekly_off": 0}
@@ -97,20 +92,6 @@ def _sick_days_in_probation(doc, doj, prob_end) -> float:
         fields=["total_leave_days"],
     )
     return sum((r.total_leave_days or 0) for r in rows)
-
-
-def _sandwiched_on(doc, hl, boundary_day) -> bool:
-    """Skip a run of holidays outward from boundary_day; if the first working day
-    reached is another leave day, this application sandwiches that holiday run."""
-    if not _is_holiday(hl, boundary_day):
-        return False  # no holiday immediately adjacent -> no sandwich on this side
-    step = -1 if getdate(boundary_day) <= getdate(doc.from_date) else 1
-    cur = boundary_day
-    for _i in range(10):  # skip the run of holidays outward
-        if not _is_holiday(hl, cur):
-            break
-        cur = add_days(cur, step)
-    return _other_leave_on(doc, cur)
 
 
 def validate_leave_application(doc, method=None):
@@ -155,21 +136,14 @@ def validate_leave_application(doc, method=None):
 
     # 6) casual cannot combine with another leave or an adjacent PUBLIC holiday.
     #    Ordinary weekends are intentionally NOT counted here (that would block
-    #    every Monday/Friday casual); the sandwich rule below still guards the
-    #    bridge-a-weekend case.
+    #    every Monday/Friday casual). The sandwich-leave rule (bridging a
+    #    holiday/weekend with leave on both sides) has been removed per HR.
     hl = _holiday_list(doc.employee)
     if lt == CASUAL:
         if _is_public_holiday(hl, add_days(frm, -1)) or _is_public_holiday(hl, add_days(to, 1)):
             frappe.throw(_("Casual Leave cannot be combined with a public holiday."))
         if _other_leave_on(doc, add_days(frm, -1)) or _other_leave_on(doc, add_days(to, 1)):
             frappe.throw(_("Casual Leave cannot be combined with another leave."))
-
-    # 7) sandwich leave (leave immediately before AND after a holiday run) --
-    #    applies to Casual Leave only; other leave types may bridge holidays.
-    if lt == CASUAL and hl and (_sandwiched_on(doc, hl, add_days(frm, -1))
-                                or _sandwiched_on(doc, hl, add_days(to, 1))):
-        frappe.throw(_("Sandwich leave is not allowed — you cannot take leave "
-                       "immediately before and after a holiday/weekend."))
 
 
 def validate_leave_application_on_submit(doc, method=None):
@@ -189,7 +163,7 @@ def validate_leave_application_on_submit(doc, method=None):
 
 
 def validate_backdate_limit(doc, method=None):
-    """Employees may apply for leave starting up to BACKDATE_LIMIT_DAYS (7)
+    """Employees may apply for leave starting up to BACKDATE_LIMIT_DAYS (60)
     calendar days in the past -- so a missed/emergency leave can be recorded
     after the fact -- but no further back. Start dates older than the window are
     hard-blocked.
