@@ -41,6 +41,30 @@ LEAVE_TYPE_UPDATES = {
 }
 POLICY_ALLOCATION = {"Annual Leave": 10, "Sick Leave": 7, "Casual Leave": 7}
 
+# HR carry-forward overrides for the 2026->2027 Annual renewal (Faryal, 31 Dec 2026
+# email). Employee code -> exact Annual leaves to carry from 2026, overriding the
+# standard min(unused, 5). HR judgement calls (not derivable from a formula), so the
+# numbers are used verbatim. Folded into new_leaves_allocated with carry_forward OFF
+# so the carried amount is EXACTLY this number regardless of the real 2026 balance.
+# Employees NOT listed here follow the standard min(unused, 5) via Frappe carry_forward.
+ANNUAL_CF_OVERRIDES = {
+    "CT-00003": 5,  # Ata Rabbi
+    "CT-00208": 0,  # Abdullah Sohail
+    "CT-00096": 4,  # Ahsan Ejaz
+    "CT-00103": 3,  # Huzaifa Aslam
+    "CT-00107": 2,  # Maryam Rashid
+    "CT-00163": 0,  # Muhammad Hussam
+    "CT-00120": 0,  # Dur E Samin Irfan
+    "CT-00129": 0,  # Uniza Jabbar
+    "CT-00197": 0,  # Syed Qaisar Tanvir
+    "CT-00088": 0,  # Fauzia Durrani
+    "CT-00277": 0,  # Hammad Ali
+    "CT-00110": 0,  # Hadiqa Mazhar
+    "CT-00147": 0,  # Asma Naz
+    "CT-00158": 1,  # Maha Anis
+    "CT-00302": 0,  # Iqra Habib
+}
+
 
 # ---------------------------------------------------------------- Phase 1 ----
 def ensure_leave_types():
@@ -112,13 +136,15 @@ def _overlapping(emp, lt):
     return rows[0][0] if rows else None
 
 
-def _create_allocation(emp, lt, qty, carry_forward=0):
+def _create_allocation(emp, lt, qty, carry_forward=0, extra_cf=0):
     la = frappe.new_doc("Leave Allocation")
     la.employee = emp
     la.leave_type = lt
     la.from_date = FROM_DATE
     la.to_date = TO_DATE
-    la.new_leaves_allocated = qty
+    # extra_cf is an explicit HR-approved carry-forward folded into the fresh grant
+    # (used for ANNUAL_CF_OVERRIDES employees, where carry_forward stays off).
+    la.new_leaves_allocated = flt(qty) + flt(extra_cf)
     if carry_forward:
         la.carry_forward = 1   # Frappe pulls unused (<= maximum_carry_forwarded_leaves) from 2026
     la.insert(ignore_permissions=True)
@@ -145,6 +171,8 @@ def apply(dry_run=True, only=None):
                           fields=["name", "employee_name", "date_of_joining"], order_by="date_of_joining")
     report, created, skipped, failed, no_doj = [], 0, 0, 0, 0
     conflicts = []
+    cf_plan = []   # (emp, name, fresh_annual, carry, total) for the override employees
+    active_names = {e.name for e in emps}
     for e in emps:
         if not e.date_of_joining:
             no_doj += 1
@@ -157,6 +185,10 @@ def apply(dry_run=True, only=None):
         for lt, qty in ent.items():
             if only and lt not in only:
                 continue
+            override = lt == "Annual Leave" and e.name in ANNUAL_CF_OVERRIDES
+            if override:
+                cf = ANNUAL_CF_OVERRIDES[e.name]
+                cf_plan.append((e.name, e.employee_name, qty, cf, flt(qty) + flt(cf)))
             existing = _overlapping(e.name, lt)
             if existing:
                 skipped += 1
@@ -167,7 +199,12 @@ def apply(dry_run=True, only=None):
             sp = "alloc2027"
             try:
                 frappe.db.savepoint(sp)
-                _create_allocation(e.name, lt, qty, carry_forward=1 if lt == "Annual Leave" else 0)
+                if override:
+                    _create_allocation(e.name, lt, qty, carry_forward=0,
+                                       extra_cf=ANNUAL_CF_OVERRIDES[e.name])
+                else:
+                    _create_allocation(e.name, lt, qty,
+                                       carry_forward=1 if lt == "Annual Leave" else 0)
                 created += 1
             except Exception as ex:
                 frappe.db.rollback(save_point=sp)
@@ -194,9 +231,18 @@ def apply(dry_run=True, only=None):
             print(f"  {emp:10} {lt:16} overlaps {existing}")
         if len(conflicts) > 30:
             print(f"  ... +{len(conflicts) - 30} more")
+    if not only or "Annual Leave" in only:
+        print("--- Annual carry-forward OVERRIDES (fresh + carried = total) ---")
+        for emp, enm, fresh, cf, total in sorted(cf_plan):
+            print(f"  {emp:10} {str(enm)[:22]:22} fresh={fresh:<4} +cf={cf:<4} = {total}")
+        missing = [c for c in ANNUAL_CF_OVERRIDES if c not in active_names]
+        if missing:
+            print("  WARN override codes not Active/not found (NO allocation):", missing)
+        print(f"  override rows planned: {len(cf_plan)} / {len(ANNUAL_CF_OVERRIDES)} listed")
     print("RENEWAL2027_APPLY_END")
     return {"created": created, "skipped": skipped, "failed": failed,
-            "conflicts": len(conflicts), "total": len(report)}
+            "conflicts": len(conflicts), "total": len(report),
+            "overrides": len(cf_plan)}
 
 
 def scheduled_run():
