@@ -152,6 +152,17 @@ describe("LeaveRequestForm", () => {
 		expect(w.find('[data-testid="leave-submit"]').attributes("disabled")).toBeDefined()
 	})
 
+	it("omits leave types the employee isn't eligible for from the dropdown", async () => {
+		// Hajj is allocated but gated (applicable_after) -> eligible:false. The card
+		// shows it (locked) on the Leaves page, but you can't request it, so it must
+		// not appear in the apply dropdown. Eligible Annual (no flag) stays.
+		const w = mountForm(10, { "Hajj Leave": { balance_leaves: 10, allocated_leaves: 10, eligible: false, eligible_from: "2027-08-07" } })
+		await flushPromises()
+		const values = w.find('[data-testid="leave-type"]').findAll("option").map((o) => o.element.value)
+		expect(values).toContain("Annual Leave")
+		expect(values).not.toContain("Hajj Leave")
+	})
+
 	it("submits a Leave Application with the approver and no half_day_date when half day is off", async () => {
 		const w = mountForm(10)
 		await flushPromises()
