@@ -12,13 +12,26 @@
 
 		<!-- balance cards -->
 		<section class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr))" data-testid="balance-cards">
-			<Card v-for="(b, type) in balanceMap" :key="type" class="p-5 flex flex-col gap-3">
+			<Card
+				v-for="(b, type) in balanceMap"
+				:key="type"
+				class="p-5 flex flex-col gap-3"
+				:class="{ 'opacity-60': b.eligible === false }"
+				:data-testid="b.eligible === false ? 'balance-card-locked' : 'balance-card'"
+			>
 				<span class="text-[13px] font-medium text-ink-soft">{{ type }}</span>
 				<div class="flex items-baseline gap-1.5">
 					<span class="font-display text-3xl font-semibold tnum">{{ b.balance_leaves }}</span>
 					<span class="text-sm text-ink-soft">of {{ b.allocated_leaves }} left</span>
 				</div>
-				<ProgressBar :pct="pct(b)" :tone="pct(b) < 15 ? 'warn' : 'accent'" />
+				<!-- A type gated by applicable_after (e.g. Annual after 182 days, Hajj/Maternity
+				     after 365): the allocation exists but you can't apply yet, so show it locked
+				     rather than as a usable balance. It unlocks on its own on eligible_from. -->
+				<span v-if="b.eligible === false" class="text-xs text-ink-soft flex items-center gap-1.5" data-testid="locked">
+					<span aria-hidden="true">🔒</span>
+					<span>Eligible from {{ fmtDateDisplay(b.eligible_from) }}</span>
+				</span>
+				<ProgressBar v-else :pct="pct(b)" :tone="pct(b) < 15 ? 'warn' : 'accent'" />
 			</Card>
 			<Card v-if="!Object.keys(balanceMap).length" class="p-5"><EmptyState>No leave balances yet.</EmptyState></Card>
 		</section>
@@ -65,6 +78,7 @@ import SideSheet from "@/components/overlay/SideSheet.vue"
 import FilterTabs from "@/components/ui/FilterTabs.vue"
 import LeaveRequestForm from "@/components/leave/LeaveRequestForm.vue"
 import { STATUS_TABS, matchesStatus, countByStatus } from "@/utils/statusFilter"
+import { fmtDateDisplay } from "@/utils/pickers"
 
 const session = useSessionStore()
 const sheetOpen = ref(false)

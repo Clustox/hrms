@@ -3,7 +3,7 @@
 		<label class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Leave type</span>
 			<select v-model="leaveType" data-testid="leave-type" class="h-11 px-3 rounded-control border border-line-control bg-surface text-sm">
-				<option v-for="(b, type) in balanceMap" :key="type" :value="type">{{ type }} — {{ b.balance_leaves }} left</option>
+				<option v-for="(b, type) in eligibleBalances" :key="type" :value="type">{{ type }} — {{ b.balance_leaves }} left</option>
 			</select>
 		</label>
 
@@ -96,7 +96,13 @@ const props = defineProps({
 })
 const emit = defineEmits(["submitted"])
 
-const types = computed(() => Object.keys(props.balanceMap))
+// You can only apply for types you're currently eligible for (applicable_after
+// service gate). Ineligible types still show on the Leaves page as locked cards,
+// but must not be requestable here. `eligible` absent => eligible (backwards-safe).
+const eligibleBalances = computed(() =>
+	Object.fromEntries(Object.entries(props.balanceMap).filter(([, b]) => b.eligible !== false))
+)
+const types = computed(() => Object.keys(eligibleBalances.value))
 const leaveType = ref("")
 const from = ref("")
 const to = ref("")
