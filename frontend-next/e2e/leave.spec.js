@@ -33,6 +33,30 @@ test("leave screen shows balances + recent leaves and submits a request", async 
 	await expect(page.locator("body")).toContainText("Leave request submitted")
 })
 
+test("a type the employee isn't eligible for yet shows locked and can't be requested", async ({ page }) => {
+	await mockApi(page, {
+		...base,
+		"hrms.api.get_leave_balance_map": {
+			"Casual Leave": { allocated_leaves: 7, balance_leaves: 7, eligible: true, eligible_from: null },
+			"Hajj Leave": { allocated_leaves: 10, balance_leaves: 10, eligible: false, eligible_from: "2027-08-07" },
+		},
+	})
+	await page.goto("/leaves")
+	await page.waitForSelector('[data-testid="leaves"]')
+
+	// The locked type still shows a card, but greyed with an "Eligible from" note
+	const locked = page.locator('[data-testid="balance-card-locked"]')
+	await expect(locked).toContainText("Hajj Leave")
+	await expect(locked).toContainText("Eligible from")
+
+	// ...and it is not offered in the apply dropdown
+	await page.getByText("Request leave").click()
+	await page.waitForSelector('[data-testid="leave-type"]')
+	const options = await page.locator('[data-testid="leave-type"] option').allTextContents()
+	expect(options.some((o) => o.includes("Casual Leave"))).toBe(true)
+	expect(options.some((o) => o.includes("Hajj Leave"))).toBe(false)
+})
+
 test("an over-balance request offers leave without pay", async ({ page }) => {
 	await mockApi(page, { ...base, "hrms.api.get_leave_balance_map": { "Annual Leave": { allocated_leaves: 10, balance_leaves: 1 } } })
 	await page.goto("/leaves")

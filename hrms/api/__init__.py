@@ -1064,11 +1064,29 @@ def get_leave_balance_map() -> dict[str, dict[str, float]]:
 	leave_details = get_leave_details(employee, date)
 	allocation = leave_details["leave_allocation"]
 
+	# An employee can hold an allocation for a leave type they can't yet apply for:
+	# Leave Type.applicable_after gates application by service length (calendar days
+	# since joining — see Leave Application.validate_applicable_after). We surface
+	# that here so the PWA can show such a type as "locked until <date>" instead of
+	# as a usable balance, and keep it out of the apply dropdown.
+	date_of_joining = frappe.db.get_value("Employee", employee, "date_of_joining")
+
 	for leave_type, details in allocation.items():
-		leave_map[leave_type] = {
+		entry = {
 			"allocated_leaves": details.get("total_leaves"),
 			"balance_leaves": details.get("remaining_leaves"),
+			"eligible": True,
+			"eligible_from": None,
 		}
+
+		applicable_after = cint(frappe.db.get_value("Leave Type", leave_type, "applicable_after"))
+		if applicable_after > 0 and date_of_joining:
+			eligible_from = add_days(getdate(date_of_joining), applicable_after)
+			if date < eligible_from:
+				entry["eligible"] = False
+				entry["eligible_from"] = str(eligible_from)
+
+		leave_map[leave_type] = entry
 
 	return leave_map
 
